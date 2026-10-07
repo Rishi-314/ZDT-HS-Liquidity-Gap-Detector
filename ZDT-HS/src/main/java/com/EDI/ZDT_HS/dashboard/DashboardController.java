@@ -1,12 +1,5 @@
 package com.EDI.ZDT_HS.dashboard;
 
-import com.EDI.ZDT_HS.lifecycle.ModelVersion;
-import com.EDI.ZDT_HS.lifecycle.NaiveVersionManager;
-import io.micrometer.core.instrument.Counter;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.lang.management.ManagementFactory;
@@ -19,6 +12,15 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.EDI.ZDT_HS.lifecycle.ModelVersion;
+import com.EDI.ZDT_HS.lifecycle.NaiveVersionManager;
+
+import io.micrometer.core.instrument.Counter;
 
 @RestController
 @RequestMapping("/api/dashboard")
@@ -59,14 +61,24 @@ public class DashboardController {
 
         // Counters via actuator (same data as /actuator/metrics/*)
         out.put("counters", Map.of(
-                "load",  counterValue("model.load.count"),
-                "swap",  counterValue("model.swap.count"),
-                "evict", counterValue("model.evict.count")
+                "load", counterValue("model.load.count"),
+                "swap", counterValue("model.swap.count"),
+                "evict", counterValue("model.evict.count"),
+                "forced", counterValue("model.forced.evict.count")
         ));
+        try {
+            ProcessHandle ph = ProcessHandle.of(pid).orElse(null);
+            if (ph != null) {
+                // best-effort — /proc equivalent on Windows via PowerShell
+                out.put("privateMemBytes", queryWorkingSet(pid));
+            }
+        } catch (Exception ignored) {
+        }
 
         // Process working set + NMT — cached with 2s TTL
         out.put("workingSetBytes", cachedWorkingSet(pid));
         out.put("nmtCommittedBytes", cachedNmt(pid));
+        out.put("privateMemBytes", cachedWorkingSet(pid));
 
         return out;
     }
@@ -75,19 +87,23 @@ public class DashboardController {
         // Read via MeterRegistry.find so we don't need an injected registry reference.
         try {
             var meters = io.micrometer.core.instrument.Metrics.globalRegistry.find(name).counters();
-            for (Counter c : meters) return c.count();
-        } catch (Exception ignored) {}
+            for (Counter c : meters) {
+                return c.count();
+            }
+        } catch (Exception ignored) {
+        }
         return 0.0;
     }
 
     // -------- working set via PowerShell, cached --------
-
     private long lastWorkingSet = -1;
     private long lastWorkingSetAt = 0;
 
     private long cachedWorkingSet(long pid) {
         long now = System.currentTimeMillis();
-        if (now - lastWorkingSetAt < 2000 && lastWorkingSet >= 0) return lastWorkingSet;
+        if (now - lastWorkingSetAt < 2000 && lastWorkingSet >= 0) {
+            return lastWorkingSet;
+        }
         lastWorkingSet = queryWorkingSet(pid);
         lastWorkingSetAt = now;
         return lastWorkingSet;
@@ -99,11 +115,16 @@ public class DashboardController {
                     "powershell", "-NoProfile", "-Command",
                     "(Get-Process -Id " + pid + " -ErrorAction SilentlyContinue).WorkingSet64")
                     .redirectErrorStream(true).start();
-            if (!p.waitFor(3, TimeUnit.SECONDS)) { p.destroyForcibly(); return -1; }
+            if (!p.waitFor(3, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return -1;
+            }
             try (BufferedReader r = new BufferedReader(
                     new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                 String line = r.readLine();
-                if (line == null || line.isBlank()) return -1;
+                if (line == null || line.isBlank()) {
+                    return -1;
+                }
                 return Long.parseLong(line.trim());
             }
         } catch (Exception e) {
@@ -112,16 +133,17 @@ public class DashboardController {
     }
 
     // -------- NMT committed, cached --------
-
-    private static final Pattern NMT_TOTAL =
-            Pattern.compile("Total:.*committed=(\\d+)KB");
+    private static final Pattern NMT_TOTAL
+            = Pattern.compile("Total:.*committed=(\\d+)KB");
 
     private long lastNmt = -1;
     private long lastNmtAt = 0;
 
     private long cachedNmt(long pid) {
         long now = System.currentTimeMillis();
-        if (now - lastNmtAt < 5000 && lastNmt >= 0) return lastNmt;
+        if (now - lastNmtAt < 5000 && lastNmt >= 0) {
+            return lastNmt;
+        }
         lastNmt = queryNmt(pid);
         lastNmtAt = now;
         return lastNmt;
@@ -132,7 +154,10 @@ public class DashboardController {
             Process p = new ProcessBuilder(
                     "jcmd", String.valueOf(pid), "VM.native_memory", "summary")
                     .redirectErrorStream(true).start();
-            if (!p.waitFor(3, TimeUnit.SECONDS)) { p.destroyForcibly(); return -1; }
+            if (!p.waitFor(3, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return -1;
+            }
             try (BufferedReader r = new BufferedReader(
                     new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;

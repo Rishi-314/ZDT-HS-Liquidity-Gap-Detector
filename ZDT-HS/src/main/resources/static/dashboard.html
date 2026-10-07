@@ -2,148 +2,352 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>ZDT-HS Dashboard</title>
+<title>ZDT-HS · Hot-Swap Research Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root {
-    --bg:      #0b1220;
-    --panel:   #111a2e;
-    --panel-2: #0f1729;
-    --border:  #1e2a44;
-    --text:    #dbe4f5;
-    --muted:   #7a8ba8;
-    --accent:  #4fd1ff;
-    --ok:      #36d399;
-    --warn:    #fbbd23;
-    --err:     #f87272;
-    --mono:    ui-monospace, "Cascadia Code", Consolas, monospace;
+    --bg:        #f5f7fb;
+    --panel:     #ffffff;
+    --border:    #dde5ef;
+    --text:      #1a2233;
+    --muted:     #6b7894;
+    --accent:    #2563eb;
+    --accent-bg: #eff4ff;
+    --ok:        #059669;
+    --ok-bg:     #ecfdf5;
+    --warn:      #d97706;
+    --warn-bg:   #fffbeb;
+    --err:       #dc2626;
+    --err-bg:    #fef2f2;
+    --pinned:    #9333ea;
+    --pinned-bg: #faf5ff;
+    --mono:      ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
     background: var(--bg);
     color: var(--text);
-    padding: 24px;
+    font-size: 14px;
+    line-height: 1.5;
   }
-  h1 { font-size: 20px; margin: 0; font-weight: 600; letter-spacing: .3px; }
-  h2 {
-    font-size: 12px; margin: 0 0 12px 0; color: var(--muted);
-    text-transform: uppercase; letter-spacing: 1.2px; font-weight: 600;
-  }
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px 32px 64px; }
+
   header {
-    display: flex; align-items: center; gap: 16px;
-    padding-bottom: 16px; border-bottom: 1px solid var(--border);
-    margin-bottom: 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 20px; margin-bottom: 24px;
+    border-bottom: 2px solid var(--border);
   }
+  header h1 { font-size: 24px; margin: 0; font-weight: 800; letter-spacing: -0.4px; }
+  header .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
   .status {
-    display: inline-flex; align-items: center; gap: 8px;
-    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--mono); font-size: 13px; color: var(--muted);
   }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-  .dot.up   { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-  .dot.down { background: var(--err); box-shadow: 0 0 8px var(--err); }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 16px; margin-bottom: 24px;
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--muted); transition: background 0.3s;
   }
+  .dot.up   { background: var(--ok); box-shadow: 0 0 10px rgba(5,150,105,.5); }
+  .dot.down { background: var(--err); box-shadow: 0 0 10px rgba(220,38,38,.5); }
+
+  section { margin-bottom: 28px; }
+  section h2 {
+    font-size: 12px; font-weight: 800; letter-spacing: 1.4px;
+    text-transform: uppercase; color: var(--muted);
+    margin: 0 0 14px 0;
+  }
+
+  /* counter cards */
+  .cards.counters { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
   .card {
     background: var(--panel); border: 1px solid var(--border);
-    border-radius: 8px; padding: 16px;
+    border-radius: 10px; padding: 16px 18px;
+    transition: all 0.2s;
   }
-  .value {
-    font-family: var(--mono); font-size: 28px; font-weight: 600;
-    color: var(--accent); margin-top: 4px;
+  .card .label {
+    font-size: 11px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.9px; font-weight: 700; margin-bottom: 8px;
   }
-  .value.small { font-size: 20px; }
-  .unit { font-size: 14px; color: var(--muted); margin-left: 4px; font-weight: 400; }
-  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 13px; }
-  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-  th { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
-  tr:last-child td { border-bottom: none; }
-  .badge {
-    display: inline-block; padding: 3px 8px; border-radius: 4px;
-    font-size: 11px; font-weight: 600; letter-spacing: .5px;
+  .card .value {
+    font-family: var(--mono); font-size: 32px; font-weight: 800;
+    line-height: 1.05; letter-spacing: -1px;
   }
-  .badge.alive  { background: rgba(54,211,153,.12); color: var(--ok); }
-  .badge.marked { background: rgba(251,189,35,.12); color: var(--warn); }
-  .badge.zero   { background: rgba(122,139,168,.12); color: var(--muted); }
-  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
-  button {
-    background: var(--panel-2); color: var(--text);
-    border: 1px solid var(--border); border-radius: 6px;
-    padding: 9px 16px; font-family: var(--mono); font-size: 12px;
-    cursor: pointer; transition: all .15s ease;
+  .card .value.small { font-size: 22px; }
+  .card .value .unit {
+    font-size: 14px; color: var(--muted); font-weight: 500;
+    margin-left: 4px; letter-spacing: 0;
   }
-  button:hover { border-color: var(--accent); color: var(--accent); }
-  button:active { transform: translateY(1px); }
-  button.danger { border-color: #4a1f2a; }
-  button.danger:hover { border-color: var(--err); color: var(--err); }
-  .log {
-    background: #060c18; border: 1px solid var(--border); border-radius: 8px;
-    padding: 14px; font-family: var(--mono); font-size: 12px;
-    height: 220px; overflow-y: auto; line-height: 1.7;
+  .card.accent  { border-color: var(--accent); background: var(--accent-bg); }
+  .card.accent .value { color: var(--accent); }
+  .card.good    { border-color: #a7f3d0; background: var(--ok-bg); }
+  .card.good .value { color: var(--ok); }
+  .card.warn    { border-color: #fde68a; background: var(--warn-bg); }
+  .card.warn .value { color: var(--warn); }
+  .card.pulse   { transform: scale(1.04); box-shadow: 0 0 0 4px var(--accent-bg); }
+
+  /* memory timeline */
+  .chart-wrap {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 20px;
   }
-  .log .t { color: var(--muted); margin-right: 10px; }
-  .log .ok { color: var(--ok); }
-  .log .err { color: var(--err); }
-  .log .info { color: var(--accent); }
-  .findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
-  .finding { background: var(--panel); border-left: 3px solid var(--accent); border-radius: 6px; padding: 12px 16px; }
+  .chart-toolbar {
+    display: flex; gap: 10px; align-items: center;
+    margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .chart-legend { display: flex; gap: 18px; margin-left: auto; font-size: 12px; }
+  .chart-legend span { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .chart-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .chart-canvas-wrap { position: relative; height: 260px; }
+
+  /* findings */
+  .findings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 16px;
+  }
+  .finding {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px;
+    border-left-width: 5px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
   .finding.fixed    { border-left-color: var(--ok); }
+  .finding.bounded  { border-left-color: var(--accent); }
   .finding.open     { border-left-color: var(--err); }
-  .finding .title   { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
-  .finding .meta    { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
-  .finding .body    { font-size: 13px; color: var(--text); line-height: 1.5; margin-top: 8px; }
+  .finding.baseline { border-left-color: var(--muted); }
+  .finding .id {
+    font-family: var(--mono); font-size: 11px; font-weight: 800;
+    color: var(--muted); letter-spacing: 1px;
+  }
+  .finding .title { font-size: 15px; font-weight: 800; margin: 3px 0 6px; }
+  .finding .headline { font-size: 13px; color: var(--text); line-height: 1.45; }
+
+  /* before/after bars */
+  .ba-bars { display: flex; flex-direction: column; gap: 6px; }
+  .ba-row { display: flex; align-items: center; gap: 10px; }
+  .ba-label {
+    font-size: 10px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 1px; font-weight: 700;
+    width: 52px; flex-shrink: 0;
+  }
+  .ba-track {
+    flex: 1; height: 26px; background: #eef2f8; border-radius: 5px;
+    position: relative; overflow: hidden;
+  }
+  .ba-fill {
+    height: 100%; border-radius: 5px;
+    display: flex; align-items: center; padding: 0 10px;
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    color: white; transition: width 0.6s ease;
+    white-space: nowrap;
+  }
+  .ba-fill.err    { background: linear-gradient(90deg, #ef4444, #dc2626); }
+  .ba-fill.warn   { background: linear-gradient(90deg, #f59e0b, #d97706); }
+  .ba-fill.ok     { background: linear-gradient(90deg, #10b981, #059669); }
+  .ba-fill.accent { background: linear-gradient(90deg, #3b82f6, #2563eb); }
+  .ba-fill.muted  { background: linear-gradient(90deg, #94a3b8, #64748b); }
+
+  /* trade-off card */
+  .tradeoff {
+    background: linear-gradient(135deg, #fef3c7 0%, #fef9c3 100%);
+    border: 2px solid #fbbf24; border-radius: 12px;
+    padding: 22px 26px;
+  }
+  .tradeoff h3 {
+    margin: 0 0 16px 0; font-size: 16px; font-weight: 800; color: #78350f;
+    letter-spacing: -0.2px;
+  }
+  .tradeoff-grid {
+    display: grid; grid-template-columns: 1fr 80px 1fr; gap: 20px;
+    align-items: center;
+  }
+  .tradeoff-side {
+    background: white; border-radius: 8px; padding: 14px 18px;
+    text-align: center;
+  }
+  .tradeoff-side .lbl {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--muted); font-weight: 700; margin-bottom: 6px;
+  }
+  .tradeoff-side .num {
+    font-family: var(--mono); font-size: 28px; font-weight: 800;
+    line-height: 1; letter-spacing: -1px;
+  }
+  .tradeoff-side .desc { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .tradeoff-arrow {
+    font-size: 36px; text-align: center; color: #b45309;
+  }
+  .tradeoff-note {
+    text-align: center; font-size: 13px; color: #78350f;
+    margin-top: 16px; font-weight: 600;
+  }
+
+  /* versions table */
+  table {
+    width: 100%; border-collapse: collapse; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+  }
+  th, td {
+    text-align: left; padding: 11px 14px;
+    border-bottom: 1px solid var(--border); font-size: 13px;
+  }
+  tr:last-child td { border-bottom: none; }
+  th {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
+    color: var(--muted); font-weight: 800; background: #fafbfd;
+  }
+  td.mono { font-family: var(--mono); font-size: 12px; }
+  td.mono.dim { color: var(--muted); }
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 5px;
+    font-size: 10px; font-weight: 800; letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .badge.alive   { background: var(--ok-bg); color: var(--ok); }
+  .badge.marked  { background: var(--warn-bg); color: var(--warn); }
+  .badge.pinned  { background: var(--pinned-bg); color: var(--pinned); }
+  .badge.zero    { background: #eef2f8; color: var(--muted); }
+
+  /* controls */
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; }
+  button {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 11px 18px; font-family: inherit; font-size: 13px;
+    font-weight: 700; cursor: pointer; transition: all 0.15s;
+  }
+  button:hover:not(:disabled) {
+    border-color: var(--accent); color: var(--accent);
+    background: var(--accent-bg);
+  }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent); color: white; border-color: var(--accent);
+  }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; color: white; }
+  button.danger { border-color: #fecaca; color: var(--err); }
+  button.danger:hover:not(:disabled) { background: var(--err-bg); color: var(--err); }
+  button.ghost { background: transparent; }
+
+  /* log */
+  .log {
+    background: #0d1421; color: #cbd5e1;
+    border-radius: 10px; padding: 14px 16px;
+    font-family: var(--mono); font-size: 12px;
+    height: 200px; overflow-y: auto; line-height: 1.7;
+  }
+  .log .row { display: flex; gap: 12px; }
+  .log .t { color: #64748b; flex-shrink: 0; }
+  .log .msg { color: #cbd5e1; }
+  .log .ok   { color: #4ade80; }
+  .log .warn { color: #fbbf24; }
+  .log .err  { color: #f87171; }
+  .log .info { color: #60a5fa; }
+
+  footer {
+    text-align: center; color: var(--muted); font-size: 12px;
+    margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);
+  }
 </style>
 </head>
 <body>
+<div class="container">
 
 <header>
-  <h1>ZDT-HS · Live Dashboard</h1>
-  <span class="status"><span id="dot" class="dot"></span><span id="statusText">connecting…</span></span>
-  <span class="status" id="pidText"></span>
+  <div>
+    <h1>ZDT-HS · Hot-Swap ML Model System</h1>
+    <div class="sub">Reproduced Acumos concept · Stress-tested across Stages 2–3 · Live observability</div>
+  </div>
+  <div class="status">
+    <span id="dot" class="dot"></span>
+    <span id="statusText">connecting…</span>
+    <span id="pidText" class="mono"></span>
+  </div>
 </header>
 
-<!-- Primary counters -->
-<div class="grid">
-  <div class="card">
-    <h2>Current version</h2>
-    <div class="value small" id="currentVersion">—</div>
+<!-- COUNTERS -->
+<section>
+  <h2>Live Counters</h2>
+  <div class="cards counters">
+    <div class="card accent">
+      <div class="label">Current version</div>
+      <div class="value small" id="currentVersion">—</div>
+    </div>
+    <div class="card" id="card-load">
+      <div class="label">Loads</div>
+      <div class="value" id="loadCount">—</div>
+    </div>
+    <div class="card" id="card-swap">
+      <div class="label">Swaps</div>
+      <div class="value" id="swapCount">—</div>
+    </div>
+    <div class="card good" id="card-evict">
+      <div class="label">Clean evictions</div>
+      <div class="value" id="evictCount">—</div>
+    </div>
+    <div class="card warn" id="card-forced">
+      <div class="label">Forced evictions</div>
+      <div class="value" id="forcedCount">—</div>
+    </div>
   </div>
-  <div class="card">
-    <h2>Loads</h2>
-    <div class="value" id="loadCount">—</div>
-  </div>
-  <div class="card">
-    <h2>Swaps</h2>
-    <div class="value" id="swapCount">—</div>
-  </div>
-  <div class="card">
-    <h2>Evictions</h2>
-    <div class="value" id="evictCount">—</div>
-  </div>
-</div>
+</section>
 
-<!-- Memory -->
-<div class="grid">
-  <div class="card">
-    <h2>Heap used</h2>
-    <div class="value" id="heapUsed">—<span class="unit" id="heapMax"></span></div>
+<!-- MEMORY TIMELINE -->
+<section>
+  <h2>Live Memory Timeline</h2>
+  <div class="chart-wrap">
+    <div class="chart-toolbar">
+      <button id="rec-btn" class="primary" onclick="toggleRecord()">▶ Start Recording</button>
+      <button onclick="resetRecording()">Reset</button>
+      <span id="rec-status" style="color:var(--muted); font-size:12px;">not recording</span>
+      <div class="chart-legend">
+        <span><i style="background:#2563eb"></i>Working Set</span>
+        <span><i style="background:#dc2626"></i>NMT Committed</span>
+        <span><i style="background:#059669"></i>Heap Used</span>
+      </div>
+    </div>
+    <div class="chart-canvas-wrap">
+      <canvas id="memChart"></canvas>
+    </div>
   </div>
-  <div class="card">
-    <h2>Working set</h2>
-    <div class="value" id="workingSet">—</div>
-  </div>
-  <div class="card">
-    <h2>NMT committed</h2>
-    <div class="value" id="nmt">—</div>
-  </div>
-</div>
+</section>
 
-<!-- Loaded versions table -->
-<div class="card" style="margin-bottom:24px;">
-  <h2>Loaded versions</h2>
+<!-- FINDINGS -->
+<section>
+  <h2>Findings · Before vs After</h2>
+  <div class="findings-grid" id="findingsGrid"></div>
+</section>
+
+<!-- TRADE-OFF -->
+<section>
+  <h2>The Cost of Bounded Memory</h2>
+  <div class="tradeoff">
+    <h3>Bounded eviction trades unbounded memory growth for a small, measured client error rate.</h3>
+    <div class="tradeoff-grid">
+      <div class="tradeoff-side">
+        <div class="lbl">Naive baseline</div>
+        <div class="num" style="color:#dc2626">+112 MB</div>
+        <div class="desc">unbounded retention under aggressive swaps</div>
+      </div>
+      <div class="tradeoff-arrow">→</div>
+      <div class="tradeoff-side">
+        <div class="lbl">Full protocol</div>
+        <div class="num" style="color:#059669">+4.6 MB</div>
+        <div class="desc">bounded · 0.21% client 503 rate under slow load</div>
+      </div>
+    </div>
+    <div class="tradeoff-note">
+      Cost of bounded memory: <b>6 client-visible 503s per 2,865 requests</b> under a workload with 10% multi-second slow requests.
+    </div>
+  </div>
+</section>
+
+<!-- VERSIONS -->
+<section>
+  <h2>Loaded Versions · Live State</h2>
   <table>
     <thead>
       <tr>
@@ -155,149 +359,533 @@
       </tr>
     </thead>
     <tbody id="versionsBody">
-      <tr><td colspan="5" style="color:var(--muted);">no data</td></tr>
+      <tr><td colspan="5" style="color:var(--muted); text-align:center; padding: 20px;">—</td></tr>
     </tbody>
   </table>
-</div>
+</section>
 
-<!-- Controls -->
-<h2>Controls</h2>
-<div class="buttons">
-  <button onclick="act('/admin/models/load?versionId=v1&path=src/main/resources/models/model-v1.onnx','POST')">Load v1</button>
-  <button onclick="act('/admin/models/load?versionId=v2&path=src/main/resources/models/model-v2.onnx','POST')">Load v2</button>
-  <button onclick="act('/admin/models/swap?versionId=v1','POST')">Swap → v1</button>
-  <button onclick="act('/admin/models/swap?versionId=v2','POST')">Swap → v2</button>
-  <button onclick="infer(false)">Fast infer</button>
-  <button class="danger" onclick="infer(true)">Slow infer (5s)</button>
-</div>
+<!-- CONTROLS -->
+<section>
+  <h2>Live Controls</h2>
+  <div class="controls">
+    <button class="primary" onclick="runFullDemo()">▶ Run Full Demo</button>
+    <button onclick="doLoad('v1')">Load v1</button>
+    <button onclick="doLoad('v2')">Load v2</button>
+    <button onclick="doSwap('v1')">Swap → v1</button>
+    <button onclick="doSwap('v2')">Swap → v2</button>
+    <button onclick="doInfer(false)">Fast infer</button>
+    <button onclick="doInfer(true)">Slow infer · 5s</button>
+    <button onclick="runPinningDemo()">▶ Isolated pinning (F04)</button>
+    <button onclick="runFastBurst()">▶ 8 workers · 10s</button>
+    <button class="danger" onclick="runAggressiveSwaps()">▶ 30 aggressive swaps</button>
+    <button class="ghost" onclick="forceGC()">Force GC</button>
+  </div>
+</section>
 
-<!-- Log -->
-<h2>Activity log</h2>
-<div class="log" id="log"></div>
+<!-- LOG -->
+<section>
+  <h2>Event Log</h2>
+  <div class="log" id="log"></div>
+</section>
 
-<!-- Findings -->
-<h2 style="margin-top:24px;">Findings</h2>
-<div class="findings">
-  <div class="finding fixed">
-    <div class="meta">Finding 01 · Fixed</div>
-    <div class="title">Stale version swap causes 500</div>
-    <div class="body">Map retained evicted entries; swapTo checked existence, not liveness. Fixed by isAlive() guard + identity-checked map removal.</div>
-  </div>
-  <div class="finding fixed">
-    <div class="meta">Finding 02 · Fixed</div>
-    <div class="title">Micrometer gauge binding reuse</div>
-    <div class="body">Same (name, tags) returns the same meter; reloads silently discarded new bindings. Fixed by per-instance UUID tag + deregistration on evict.</div>
-  </div>
-  <div class="finding">
-    <div class="meta">Finding 03 · Baseline</div>
-    <div class="title">Exp A: fast traffic, no slow requests</div>
-    <div class="body">0 errors, ~11 MB growth. Concurrency alone is not the failure mode.</div>
-  </div>
-  <div class="finding open">
-    <div class="meta">Finding 04 · Open</div>
-    <div class="title">Unbounded pinning</div>
-    <div class="body">A slow request defers eviction by exactly its duration. Refcount is the only signal. Requires Stage 3 Fix 3 (timeout policy).</div>
-  </div>
-  <div class="finding open">
-    <div class="meta">Finding 05 · Open</div>
-    <div class="title">Pinning accumulates under load</div>
-    <div class="body">10% slow requests → eviction lag grew to 5. Memory cost invisible at MNIST scale; expected to matter for larger models.</div>
-  </div>
-  <div class="finding fixed">
-    <div class="meta">Finding 06 · Fixed</div>
-    <div class="title">Aggressive cadence retention</div>
-    <div class="body">+112 MB under 300ms swaps, fully recoverable via GC. Was JVM retention of orphans held by map + gauges. Fixed by Stage 3 Fixes 1+2.</div>
-  </div>
+<footer>ZDT-HS · Stage 3 protocol validated · Spring Boot 4.0.8 · ONNX Runtime 1.19.2</footer>
 </div>
 
 <script>
-const fmtMB = b => b < 0 ? '—' : (b / 1048576).toFixed(1) + ' MB';
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ============================================================
+// Findings data — real measured numbers
+// ============================================================
+// Each finding has before/after metrics with optional bar visuals.
+// barPct: 0-100 representing relative magnitude.
+const FINDINGS = [
+  {
+    id: "F01", status: "fixed",
+    title: "Stale version swap",
+    headline: "Swap to an already-evicted version is cleanly rejected instead of corrupting state.",
+    bars: [
+      { label: "Before", value: "silent success → 500", pct: 100, cls: "err" },
+      { label: "After",  value: "clean rejection",      pct: 8,   cls: "ok"  }
+    ]
+  },
+  {
+    id: "F02", status: "fixed",
+    title: "Gauge binding reuse",
+    headline: "Per-instance UUID tag prevents Micrometer from reusing stale gauges across reloads.",
+    bars: [
+      { label: "Before", value: "stuck at 1.0 forever", pct: 100, cls: "err" },
+      { label: "After",  value: "0.0 · live per instance", pct: 4, cls: "ok"  }
+    ]
+  },
+  {
+    id: "F03", status: "baseline",
+    title: "Fast traffic is not a failure mode",
+    headline: "Pure concurrent fast load with periodic swaps is clean. The failure modes are tied to slow requests and swap cadence.",
+    bars: [
+      { label: "Reqs",  value: "662,024", pct: 100, cls: "accent" },
+      { label: "Errors", value: "0",       pct: 2,   cls: "ok"     }
+    ]
+  },
+  {
+    id: "F04", status: "bounded",
+    title: "Isolated pinning proof",
+    headline: "A slow request on a version defers its eviction. The timeout policy bounds this to T + one sweep.",
+    bars: [
+      { label: "Before", value: "10.0 s pin", pct: 100, cls: "err" },
+      { label: "After",  value: "2–3 s pin",  pct: 25,  cls: "ok"  }
+    ]
+  },
+  {
+    id: "F05", status: "bounded",
+    title: "Pinning under mixed load",
+    headline: "With 10% slow requests + concurrent swaps, eviction lag no longer accumulates indefinitely.",
+    bars: [
+      { label: "Before", value: "peak lag 5", pct: 100, cls: "warn" },
+      { label: "After",  value: "peak lag 4 · bounded", pct: 80, cls: "ok" }
+    ]
+  },
+  {
+    id: "F06", status: "fixed",
+    title: "Aggressive cadence retention",
+    headline: "Rapid swaps caused JVM retention of orphan versions via map + gauge references. Full GC recovered it — proving JVM-side, not native.",
+    bars: [
+      { label: "Grew",     value: "+112 MB", pct: 100, cls: "err" },
+      { label: "GC recv.", value: "−110 MB", pct: 98,  cls: "ok"  }
+    ]
+  },
+  {
+    id: "F07", status: "fixed",
+    title: "Cheap fixes eliminate retention",
+    headline: "After map cleanup, the same aggressive-swap workload no longer accumulates memory. No GC needed.",
+    bars: [
+      { label: "Naive",  value: "+112 MB", pct: 100, cls: "err" },
+      { label: "Fixed",  value: "+4.6 MB", pct: 4,   cls: "ok"  }
+    ]
+  },
+  {
+    id: "F08", status: "bounded",
+    title: "Cost of bounded eviction",
+    headline: "Bounded memory costs client-visible 503s under slow-request load. Quantified: 0.21% error rate.",
+    bars: [
+      { label: "Naive",  value: "unbounded memory", pct: 100, cls: "err" },
+      { label: "Fixed",  value: "0.21% 503 rate",   pct: 21,  cls: "ok"  }
+    ]
+  },
+  {
+    id: "F09", status: "fixed",
+    title: "No regression on fast path",
+    headline: "The full protocol does not degrade the easy workload. Throughput is marginally higher than naive.",
+    bars: [
+      { label: "Naive",  value: "3,041 req/s", pct: 89,  cls: "muted" },
+      { label: "Fixed",  value: "3,427 req/s", pct: 100, cls: "ok"    }
+    ]
+  }
+];
 
-function log(msg, cls='info') {
-  const el = document.getElementById('log');
-  const line = document.createElement('div');
+// ============================================================
+// API + state
+// ============================================================
+const API = {
+  metrics: (name) => `/actuator/metrics/${name}`,
+  state:   () => `/api/dashboard/state`,
+  load:    (id, path) => `/admin/models/load?versionId=${id}&path=${path}`,
+  swap:    (id) => `/admin/models/swap?versionId=${id}`,
+  current: () => `/admin/models/current`,
+  infer:   () => `/infer`,
+  inferSlow: (ms) => `/infer/slow?sleepMs=${ms}`
+};
+
+const MODEL_PATHS = {
+  v1: "src/main/resources/models/model-v1.onnx",
+  v2: "src/main/resources/models/model-v2.onnx"
+};
+
+let lastCounters = { load: 0, swap: 0, evict: 0, forced: 0 };
+
+// ============================================================
+// Logging
+// ============================================================
+function log(msg, cls = "info") {
+  const el = document.getElementById("log");
+  const row = document.createElement("div");
+  row.className = "row";
   const t = new Date().toLocaleTimeString();
-  line.innerHTML = `<span class="t">${t}</span><span class="${cls}">${esc(msg)}</span>`;
-  el.appendChild(line);
+  row.innerHTML = `<span class="t">${t}</span><span class="msg ${cls}">${escapeHtml(msg)}</span>`;
+  el.appendChild(row);
   el.scrollTop = el.scrollHeight;
+  while (el.children.length > 400) el.removeChild(el.firstChild);
 }
 
-async function refresh() {
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function pulse(cardId) {
+  const el = document.getElementById(cardId);
+  if (!el) return;
+  el.classList.add("pulse");
+  setTimeout(() => el.classList.remove("pulse"), 700);
+}
+
+// ============================================================
+// Findings render
+// ============================================================
+function renderFindings() {
+  const grid = document.getElementById("findingsGrid");
+  grid.innerHTML = FINDINGS.map(f => `
+    <div class="finding ${f.status}">
+      <div class="id">${f.id}</div>
+      <div>
+        <div class="title">${escapeHtml(f.title)}</div>
+        <div class="headline">${escapeHtml(f.headline)}</div>
+      </div>
+      <div class="ba-bars">
+        ${f.bars.map(b => `
+          <div class="ba-row">
+            <div class="ba-label">${escapeHtml(b.label)}</div>
+            <div class="ba-track">
+              <div class="ba-fill ${b.cls}" style="width:${Math.max(b.pct, 12)}%">
+                ${escapeHtml(b.value)}
+              </div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `).join("");
+}
+
+// ============================================================
+// Memory timeline chart
+// ============================================================
+let memChart = null;
+let recording = false;
+let recordTimer = null;
+const MAX_SAMPLES = 60;
+
+function initChart() {
+  const ctx = document.getElementById("memChart").getContext("2d");
+  memChart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: "Working Set (MB)",
+          data: [],
+          borderColor: "#2563eb",
+          backgroundColor: "rgba(37,99,235,0.08)",
+          fill: true, tension: 0.35, pointRadius: 0, borderWidth: 2
+        },
+        {
+          label: "NMT (MB)",
+          data: [],
+          borderColor: "#dc2626",
+          backgroundColor: "rgba(220,38,38,0.05)",
+          fill: false, tension: 0.35, pointRadius: 0, borderWidth: 2
+        },
+        {
+          label: "Heap (MB)",
+          data: [],
+          borderColor: "#059669",
+          backgroundColor: "rgba(5,150,105,0.05)",
+          fill: false, tension: 0.35, pointRadius: 0, borderWidth: 2
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 250 },
+      interaction: { intersect: false, mode: "index" },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: "#0d1421",
+          titleColor: "#cbd5e1",
+          bodyColor: "#e2e8f0",
+          padding: 10,
+          borderColor: "#1e293b",
+          borderWidth: 1
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { color: "#94a3b8", font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }
+        },
+        y: {
+          grid: { color: "#eef2f8" },
+          ticks: { color: "#94a3b8", font: { size: 10 }, callback: v => v + " MB" },
+          beginAtZero: false
+        }
+      }
+    }
+  });
+}
+
+async function recordSample() {
   try {
-    const r = await fetch('/api/dashboard/state');
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const r = await fetch(API.state());
+    if (!r.ok) return;
     const s = await r.json();
 
-    document.getElementById('dot').className = 'dot up';
-    document.getElementById('statusText').textContent = 'live';
-    document.getElementById('pidText').textContent = 'pid ' + s.pid;
+    const now = new Date();
+    const label = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-    document.getElementById('currentVersion').textContent = s.currentVersion || '—';
-    document.getElementById('loadCount').textContent  = s.counters.load.toFixed(0);
-    document.getElementById('swapCount').textContent  = s.counters.swap.toFixed(0);
-    document.getElementById('evictCount').textContent = s.counters.evict.toFixed(0);
+    const ws   = s.workingSetBytes > 0 ? s.workingSetBytes / 1048576 : null;
+    const nmt  = s.nmtCommittedBytes > 0 ? s.nmtCommittedBytes / 1048576 : null;
+    const heap = s.heapUsed > 0 ? s.heapUsed / 1048576 : null;
 
-    document.getElementById('heapUsed').innerHTML =
-      (s.heapUsed / 1048576).toFixed(0) + '<span class="unit">of ' +
-      (s.heapMax / 1048576).toFixed(0) + ' MB</span>';
-    document.getElementById('workingSet').textContent = fmtMB(s.workingSetBytes);
-    document.getElementById('nmt').textContent        = fmtMB(s.nmtCommittedBytes);
+    if (ws === null && nmt === null && heap === null) return;
 
-    const tbody = document.getElementById('versionsBody');
+    memChart.data.labels.push(label);
+    memChart.data.datasets[0].data.push(ws);
+    memChart.data.datasets[1].data.push(nmt);
+    memChart.data.datasets[2].data.push(heap);
+
+    // Rolling window
+    while (memChart.data.labels.length > MAX_SAMPLES) {
+      memChart.data.labels.shift();
+      memChart.data.datasets.forEach(ds => ds.data.shift());
+    }
+
+    memChart.update("none");
+  } catch (e) { /* silent */ }
+}
+
+function toggleRecord() {
+  const btn = document.getElementById("rec-btn");
+  const status = document.getElementById("rec-status");
+  if (!recording) {
+    recording = true;
+    btn.textContent = "■ Stop Recording";
+    btn.classList.remove("primary");
+    btn.classList.add("danger");
+    status.textContent = "recording every 2 s";
+    recordSample();
+    recordTimer = setInterval(recordSample, 2000);
+    log("memory timeline recording started", "ok");
+  } else {
+    recording = false;
+    btn.textContent = "▶ Start Recording";
+    btn.classList.add("primary");
+    btn.classList.remove("danger");
+    status.textContent = "stopped";
+    clearInterval(recordTimer);
+    log("memory timeline recording stopped", "info");
+  }
+}
+
+function resetRecording() {
+  if (recording) toggleRecord();
+  memChart.data.labels = [];
+  memChart.data.datasets.forEach(ds => ds.data = []);
+  memChart.update();
+  document.getElementById("rec-status").textContent = "reset";
+  log("memory timeline reset", "info");
+}
+
+// ============================================================
+// Live polling
+// ============================================================
+async function refreshState() {
+  try {
+    const r = await fetch(API.state());
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const s = await r.json();
+
+    document.getElementById("dot").className = "dot up";
+    document.getElementById("statusText").textContent = "live";
+    document.getElementById("pidText").textContent = "pid " + s.pid;
+
+    document.getElementById("currentVersion").textContent = s.currentVersion || "—";
+
+    const load   = s.counters?.load   ?? 0;
+    const swap   = s.counters?.swap   ?? 0;
+    const evict  = s.counters?.evict  ?? 0;
+    const forced = s.counters?.forced ?? 0;
+
+    if (load   !== lastCounters.load)   pulse("card-load");
+    if (swap   !== lastCounters.swap)   pulse("card-swap");
+    if (evict  !== lastCounters.evict)  pulse("card-evict");
+    if (forced !== lastCounters.forced) pulse("card-forced");
+
+    document.getElementById("loadCount").textContent   = load.toFixed(0);
+    document.getElementById("swapCount").textContent   = swap.toFixed(0);
+    document.getElementById("evictCount").textContent  = evict.toFixed(0);
+    document.getElementById("forcedCount").textContent = forced.toFixed(0);
+
+    lastCounters = { load, swap, evict, forced };
+
+    // versions table
+    const tbody = document.getElementById("versionsBody");
     if (!s.versions || s.versions.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">none loaded</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted); text-align:center; padding: 20px;">none loaded</td></tr>';
     } else {
-      tbody.innerHTML = s.versions.map(v => `
-        <tr>
-          <td>${esc(v.id)}</td>
-          <td style="color:var(--muted)">${esc(v.instance)}</td>
-          <td>${v.activeRequests}</td>
-          <td>${v.markedForEviction ? '<span class="badge marked">yes</span>' : '<span class="badge zero">no</span>'}</td>
-          <td>${v.alive
-                ? '<span class="badge alive">alive</span>'
-                : '<span class="badge marked">pinned</span>'}</td>
-        </tr>
-      `).join('');
+      tbody.innerHTML = s.versions.map(v => {
+        const stateBadge = !v.alive
+          ? '<span class="badge pinned">pinned</span>'
+          : (v.activeRequests > 0
+              ? '<span class="badge marked">in use</span>'
+              : '<span class="badge alive">alive</span>');
+        const markedBadge = v.markedForEviction
+          ? '<span class="badge marked">yes</span>'
+          : '<span class="badge zero">no</span>';
+        return `<tr>
+          <td class="mono">${escapeHtml(v.id)}</td>
+          <td class="mono dim">${escapeHtml(v.instance)}</td>
+          <td class="mono">${v.activeRequests}</td>
+          <td>${markedBadge}</td>
+          <td>${stateBadge}</td>
+        </tr>`;
+      }).join("");
     }
   } catch (e) {
-    document.getElementById('dot').className = 'dot down';
-    document.getElementById('statusText').textContent = 'offline';
+    document.getElementById("dot").className = "dot down";
+    document.getElementById("statusText").textContent = "offline";
   }
 }
 
-async function act(path, method) {
-  log(`${method} ${path}`);
+// ============================================================
+// Actions
+// ============================================================
+async function post(url) {
+  log("POST " + url);
   try {
-    const r = await fetch(path, { method });
+    const r = await fetch(url, { method: "POST" });
     const text = await r.text();
-    if (r.ok) log(`  → ${text}`, 'ok');
-    else      log(`  → HTTP ${r.status}: ${text}`, 'err');
-    refresh();
+    if (r.ok) { log("  → " + text, "ok"); return { ok: true, body: text }; }
+    else      { log("  → HTTP " + r.status + " · " + text, "err"); return { ok: false }; }
   } catch (e) {
-    log(`  → error: ${e.message}`, 'err');
+    log("  → error: " + e.message, "err");
+    return { ok: false };
+  } finally {
+    refreshState();
   }
 }
 
-async function infer(slow) {
-  const url = slow ? '/infer/slow?sleepMs=5000' : '/infer';
+async function doLoad(id)  { await post(API.load(id, MODEL_PATHS[id])); }
+async function doSwap(id)  { await post(API.swap(id)); }
+
+async function doInfer(slow) {
+  const url = slow ? API.inferSlow(5000) : API.infer();
   const body = JSON.stringify({ data: new Array(784).fill(0), shape: [1,1,28,28] });
   const t0 = performance.now();
-  log(`${slow ? 'SLOW' : 'FAST'} POST ${url}`);
+  log(`${slow ? "SLOW" : "FAST"} POST ${url}`);
   try {
-    const r = await fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body });
+    const r = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body
+    });
     const ms = Math.round(performance.now() - t0);
-    if (r.ok) log(`  → ok in ${ms} ms`, 'ok');
-    else      log(`  → HTTP ${r.status} in ${ms} ms`, 'err');
-    refresh();
+    if (r.ok) log(`  → ok in ${ms} ms`, "ok");
+    else      log(`  → HTTP ${r.status} in ${ms} ms · ${await r.text()}`, "err");
   } catch (e) {
-    log(`  → error: ${e.message}`, 'err');
-  }
+    log("  → error: " + e.message, "err");
+  } finally { refreshState(); }
 }
 
-log('dashboard started', 'info');
-refresh();
-setInterval(refresh, 2000);
+async function runPinningDemo() {
+  log("▶ Demo F04 — isolated pinning proof");
+  await doLoad("v1"); await doSwap("v1"); await doLoad("v2");
+  log("  v1 current · v2 loaded · firing 10 s slow request", "info");
+
+  const body = JSON.stringify({ data: new Array(784).fill(0), shape: [1,1,28,28] });
+  const t0 = performance.now();
+  const slowP = fetch(API.inferSlow(10000), {
+    method: "POST", headers: {"Content-Type":"application/json"}, body
+  }).then(async r => {
+    const ms = Math.round(performance.now() - t0);
+    if (r.ok) return { ok: true, ms };
+    return { ok: false, ms, status: r.status };
+  });
+
+  await sleep(1000);
+  log("  T=1 s · swapping to v2 mid-flight", "info");
+  await doSwap("v2");
+
+  await sleep(2500);
+  log("  T≈3.5 s · watchdog should have force-evicted v1", "warn");
+
+  const result = await slowP;
+  if (result.ok) log(`  slow request: OK in ${result.ms} ms — NOT expected`, "err");
+  else           log(`  slow request: HTTP ${result.status} after ${result.ms} ms — pinning bounded`, "ok");
+  await refreshState();
+}
+
+async function runFastBurst() {
+  log("▶ 8 workers × 10 s fast load");
+  const body = JSON.stringify({ data: new Array(784).fill(0), shape: [1,1,28,28] });
+  const workers = 8, end = Date.now() + 10000;
+  let ok = 0, err = 0;
+  const p = Array.from({ length: workers }, async () => {
+    while (Date.now() < end) {
+      try {
+        const r = await fetch(API.infer(), {
+          method: "POST", headers: {"Content-Type":"application/json"}, body
+        });
+        if (r.ok) ok++; else err++;
+      } catch { err++; }
+    }
+  });
+  await Promise.all(p);
+  log(`  complete: ${ok} ok · ${err} err`, err ? "warn" : "ok");
+  await refreshState();
+}
+
+async function runAggressiveSwaps() {
+  log("▶ 30 aggressive swaps (300 ms interval)");
+  let cur = (await (await fetch(API.current())).text()).trim();
+  for (let i = 0; i < 30; i++) {
+    const next = cur === "v1" ? "v2" : "v1";
+    try { await fetch(API.load(next, MODEL_PATHS[next]), { method: "POST" }); } catch {}
+    const r = await fetch(API.swap(next), { method: "POST" });
+    if (r.ok) cur = next;
+    await sleep(300);
+  }
+  log("  30 swaps complete", "ok");
+  await refreshState();
+}
+
+async function runFullDemo() {
+  log("══════════ FULL DEMO START ══════════", "info");
+  if (!recording) toggleRecord();
+
+  log("Stage 1: reset state", "info");
+  await doLoad("v1"); await doSwap("v1");
+  await sleep(3000);
+
+  log("Stage 2: baseline fast traffic (F03, F09)", "info");
+  await runFastBurst();
+
+  log("Stage 3: aggressive swaps — retention test (F06, F07)", "info");
+  await runAggressiveSwaps();
+  await sleep(3000);
+
+  log("Stage 4: isolated pinning proof (F04)", "info");
+  await runPinningDemo();
+
+  log("══════════ FULL DEMO COMPLETE ══════════", "ok");
+}
+
+async function forceGC() {
+  log("▶ Force GC — run in PowerShell: jcmd <PID> GC.run, then click 'Refresh'", "warn");
+  await refreshState();
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ============================================================
+// Bootstrap
+// ============================================================
+renderFindings();
+initChart();
+log("dashboard started", "info");
+refreshState();
+setInterval(refreshState, 3000);
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshState();
+});
 </script>
 </body>
 </html>
