@@ -1,4 +1,4 @@
-# Finding 07 — Experiment C After Simple Fixes 
+# Finding 07 — Experiment C After Clean Up module  
 
 **Date:** 2026-09-17
 **Stage:** 3 (Step 3)
@@ -18,7 +18,7 @@ Identical to Stage 2 Experiment C:
 
 ## Results
 
-| Metric | Stage 2 (naive) | Stage 3 (fixed) | Improvement |
+| Metric | Stage 2 (Acumos Baseline) | Stage 3 (fixed) | Improvement |
 |---|---|---|---|
 | Requests       | 550,022 | 249,539 | — |
 | Throughput     | 4,502 r/s | 1,812 r/s | see note |
