@@ -1,6 +1,5 @@
 package com.EDI.ZDT_HS.lifecycle;
 
-import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -11,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.stereotype.Component;
 
 import ai.onnxruntime.OrtEnvironment;
+import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -20,8 +20,8 @@ import jakarta.annotation.PreDestroy;
 @Component
 public class NaiveVersionManager {
 
-    /** Timeout after which a pinned version is force-evicted. */
-    public static final long EVICTION_TIMEOUT_MS = 2000L;
+    /** Time after which a TERMINATING version that still has active requests is quarantined. */
+    public static final long DRAIN_DEADLINE_MS = 5000L;
 
     private final OrtEnvironment env = OrtEnvironment.getEnvironment();
     private final ConcurrentHashMap<String, ModelVersion> versions = new ConcurrentHashMap<>();
@@ -50,8 +50,8 @@ public class NaiveVersionManager {
 
     @PostConstruct
     void startWatchdog() {
-        watchdog.scheduleAtFixedRate(
-                this::sweepStaleVersions, 1, 1, TimeUnit.SECONDS);
+        // Sweep every 500ms; quarantine check runs on every sweep
+        watchdog.scheduleAtFixedRate(this::sweep, 500, 500, TimeUnit.MILLISECONDS);
     }
 
     @PreDestroy
@@ -59,29 +59,32 @@ public class NaiveVersionManager {
         watchdog.shutdownNow();
     }
 
-    private void sweepStaleVersions() {
-        Instant cutoff = Instant.now().minusMillis(EVICTION_TIMEOUT_MS);
+    private void sweep() {
         for (ModelVersion v : versions.values()) {
-            Instant markedAt = v.getMarkedAt();
-            if (v.isMarkedForEviction()
-                    && v.getActiveRequestCount() > 0
-                    && markedAt != null
-                    && markedAt.isBefore(cutoff)) {
-                try {
-                    v.forceEvict();
-                } catch (Exception e) {
-                    System.err.println(">>> Watchdog error on " + v.getVersionId()
-                            + ": " + e.getMessage());
-                }
+            try {
+                v.checkDrainDeadline(DRAIN_DEADLINE_MS);
+            } catch (Exception e) {
+                System.err.println(">>> Watchdog error on " + v.getVersionId() + ": " + e.getMessage());
             }
         }
     }
 
     public void loadVersion(String versionId, String modelPath) throws Exception {
-        OrtSession session = env.createSession(modelPath, new OrtSession.SessionOptions());
+        ModelVersion existing = versions.get(versionId);
+        if (existing != null && !existing.isActive()) {
+            System.err.println(">>> WARNING: overwriting non-active version " + versionId
+                + " (state=" + existing.getState() + ")");
+        }
 
-        ModelVersion version = new ModelVersion(versionId, session, env, registry,
-                v -> versions.remove(versionId, v));
+        OrtSession session = env.createSession(modelPath, new OrtSession.SessionOptions());
+        ModelVersion version;
+        try {
+            version = new ModelVersion(versionId, session, env, registry,
+                    v -> versions.remove(versionId, v));
+        } catch (OrtException e) {
+            try { session.close(); } catch (Exception ignored) {}
+            throw e;
+        }
 
         versions.put(versionId, version);
         loadCounter.increment();
@@ -93,9 +96,9 @@ public class NaiveVersionManager {
         if (target == null) {
             throw new IllegalArgumentException("Version not loaded: " + versionId);
         }
-        if (!target.isAlive()) {
+        if (!target.isActive()) {
             throw new IllegalStateException(
-                    "Version " + versionId + " has been evicted and cannot be swapped to");
+                "Version " + versionId + " is not active (state=" + target.getState() + ")");
         }
         String previousId = currentVersionId.getAndSet(versionId);
         swapCounter.increment();
@@ -108,7 +111,11 @@ public class NaiveVersionManager {
         }
     }
 
-    public ModelVersion getCurrentVersion() {
+    /**
+     * Acquire the current version. Caller MUST release the returned lease in a
+     * finally block. Throws if the current version is not ACTIVE.
+     */
+    public ModelVersion.Lease acquireCurrent() {
         String id = currentVersionId.get();
         if (id == null) {
             throw new IllegalStateException("No active model version set");
@@ -117,18 +124,11 @@ public class NaiveVersionManager {
         if (version == null) {
             throw new IllegalStateException("Current version not found: " + id);
         }
-        version.acquire();
-        return version;
+        return version.acquire();
     }
 
-    public String getCurrentVersionId() {
-        return currentVersionId.get();
-    }
-
-    public Set<String> getLoadedVersionIds() {
-        return versions.keySet();
-    }
-
+    public String getCurrentVersionId() { return currentVersionId.get(); }
+    public Set<String> getLoadedVersionIds() { return versions.keySet(); }
     public java.util.Collection<ModelVersion> getLoadedVersions() {
         return new java.util.ArrayList<>(versions.values());
     }
