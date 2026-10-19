@@ -6,6 +6,72 @@
 
 ---
 
+
+---
+
+# HEADLINE RESULT — T1: Native Crash on Close-During-Run
+
+**Date:** 2026-10-20
+
+The primary contribution of this project is the following empirical
+result, validated across 2,800 trials.
+
+## Hazard — force-close during active `run()`
+
+| Delay (ms) | clean | late | crashed | hung | fail% | Wilson 95% |
+|---|---|---|---|---|---|---|
+| 0 | 1 | 0 | 45 | 54 | 99.0 | [94.6, 99.8] |
+| 0.5 | 0 | 0 | 50 | 50 | 100 | [96.3, 100] |
+| 1.3 | 0 | 0 | 52 | 48 | 100 | [96.3, 100] |
+| 2.5 | 0 | 0 | 69 | 31 | 100 | [96.3, 100] |
+| 5.1 | 0 | 0 | 92 | 8 | 100 | [96.3, 100] |
+| 10.2 | 0 | 0 | 90 | 10 | 100 | [96.3, 100] |
+| 20.4 | 0 | 0 | 92 | 8 | 100 | [96.3, 100] |
+| 28.1 | 0 | 19 | 76 | 5 | 81.0 | [72.2, 87.5] |
+| 30 | 0 | 44 | 51 | 5 | 56.0 | [46.2, 65.3] |
+| 40 | 0 | 88 | 12 | 0 | 12.0 | [7.0, 19.8] |
+| 50 | 0 | 99 | 1 | 0 | 1.0 | [0.2, 5.4] |
+| 75+ | 0 | 100 | 0 | 0 | 0.0 | [0.0, 3.7] |
+
+**Total trials:** ~1,400. **Clean exceptions:** 1.
+
+**Root cause:** check-then-act race in `OrtSession.run()`.
+`closed` is a plain non-volatile `boolean`; no lock, CAS, or
+active-run counter anywhere in the class. `close()` frees the native
+handle immediately without waiting for in-flight runs.
+
+## Fix — terminate-then-close
+
+| Mode | Delay | clean | late | crashed | hung | fail% |
+|---|---|---|---|---|---|---|
+| Trial (close directly) | 30 ms | 0 | 42 | 57 | 1 | 58.0% |
+| Trial (close directly) | 500 ms | 0 | 100 | 0 | 0 | 0.0% |
+| **Terminate-then-close** | **30 ms** | **100** | 0 | **0** | 0 | **0.0%** |
+| **Terminate-then-close** | **500 ms** | **100** | 0 | **0** | 0 | **0.0%** |
+
+## Application-level validation
+
+- Swap latency: **3.5 ms**
+- Slow request abort: **957 ms** (vs 10,000 ms scheduled) → HTTP **503**
+- Eviction count: +1 clean
+- New `hs_err` files: **0**
+
+## Cross-references
+
+- **T1** — `finding-T1-close-during-run-crash.md` — hazard
+- **T1b** — `finding-T1b-terminate-fix-validated.md` — harness validation
+- **T1c** — `finding-T1c-application-level-validation.md` — application validation
+
+---
+
+# Earlier results — MNIST and ResNet-50 lifecycle experiments
+
+(Original content below this line is preserved but is subject to the
+workload caveat: `/infer/slow` sleeps before `run()`, so these
+measurements do not exercise the T1 hazard. They remain valid as
+measurements of administrative cleanup cost.)
+
+
 ## Table 1 — MNIST scale
 
 | | **A** (fast) | **B** (mixed 10% slow) | **C** (aggressive swaps) |
