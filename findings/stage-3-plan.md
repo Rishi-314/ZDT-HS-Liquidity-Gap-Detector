@@ -109,3 +109,44 @@ preserved exactly as in Stage 2.
 
     Harness additions:
       (none required for Fixes 1+2)
+
+
+      ---
+
+## STATUS UPDATE (2026-10-20)
+
+### Completed
+
+- Step 1 (Plan) — ✅
+- Step 2 (Fixes 1+2: map cleanup + gauge dereg) — ✅
+- Step 3 (Experiment C after Fixes 1+2) — ✅
+- Step 4 (Decision checkpoint) — ✅ Outcome A: retention solved
+- Step 5 (Design Fix 3) — ✅ but design was unsafe per T1
+- Step 6 (Implement Fix 3) — ✅ but design was unsafe per T1
+- Step 7 (Isolated pinning proof) — ✅ but limited by workload
+- Step 8 (Experiment B after Fix 3) — ✅ but limited by workload
+- Step 9 (Experiment A regression) — ✅
+- Step 10 (Comparison table) — ✅
+- Step 11 (Stage 3 summary) — ✅
+
+### Superseded
+
+- **Fix 3 as originally designed is unsafe for live-inference
+  overlap.** The sleep-before-run workload masked the hazard. T1
+  characterizes it, T1b validates the primitive-level fix, T1c
+  validates the application-level state machine.
+
+### What remains from Stage 3
+
+- **Fix 1** (map cleanup via callback) — unchanged, valid
+- **Fix 2** (gauge deregistration) — partial, still valid
+- **Fix 3** (timeout forced eviction) — **replaced** by the state
+  machine documented in T1b/T1c
+
+### New tasks (Stage 3.5 / Stage 4)
+
+- Cross-platform T1 validation (JDK 21, Linux, latest ORT)
+- Long-inference workload (batched ResNet-50) to validate the
+  cost model under real overlap
+- Full 9-delay terminate sweep on clean machine
+- Consolidate paper materials with T1/T1b/T1c as the headline
