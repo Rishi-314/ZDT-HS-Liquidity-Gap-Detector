@@ -49,6 +49,7 @@ public class DashboardController {
             row.put("activeRequests", v.getActiveRequestCount());
             row.put("markedForEviction", v.isMarkedForEviction());
             row.put("alive", v.isAlive());
+            row.put("state", v.getState().name());
             versions.add(row);
         }
         out.put("versions", versions);
@@ -58,13 +59,25 @@ public class DashboardController {
         out.put("heapUsed", mem.getHeapMemoryUsage().getUsed());
         out.put("heapMax", mem.getHeapMemoryUsage().getMax());
         out.put("nonHeapUsed", mem.getNonHeapMemoryUsage().getUsed());
+        double quarantined = 0;
+        try {
+            var qc = io.micrometer.core.instrument.Metrics.globalRegistry
+                    .find("model.quarantined.count").counters();
+            for (Counter c : qc) {
+                quarantined = c.count();
+                break;
+            }
+        } catch (Exception ignored) {
+        }
 
         // Counters via actuator (same data as /actuator/metrics/*)
         out.put("counters", Map.of(
                 "load", counterValue("model.load.count"),
                 "swap", counterValue("model.swap.count"),
                 "evict", counterValue("model.evict.count"),
-                "forced", counterValue("model.forced.evict.count")
+                "forced", counterValue("model.forced.evict.count"),
+                "forced", counterValue("model.forced.evict.count"),
+                "quarantined", counterValue("model.quarantined.count")
         ));
         try {
             ProcessHandle ph = ProcessHandle.of(pid).orElse(null);
