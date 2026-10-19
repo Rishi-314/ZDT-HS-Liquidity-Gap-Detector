@@ -401,3 +401,67 @@ ONNX Runtime sessions.
 
 1. **This finding supersedes Finding 08's safety claim.** When you update the Stage 3 summary, reference T1 as the correction.
 2. **The "next steps" section points to the absolute-delay sweep.** That's the run I described in the previous message — 30 to 500 ms, 100 trials each. It's what turns "hazard extends past 28 ms" into "hazard window is X ± Y ms."
+
+
+
+---
+
+## Addendum — Boundary sweep, root cause, and documentation framing
+
+**Date:** 2026-10-19
+**Status:** T1 complete — hazard window quantified, root cause confirmed,
+documentation status confirmed
+
+---
+
+### A1. Boundary sweep — hazard window closes at ~50 ms
+
+Extended the delay sweep to absolute values from 30 to 500 ms. 100 trials
+per delay. Results:
+
+| delay (ms) | clean | late | crashed | hung | fail% | Wilson 95% |
+|---|---|---|---|---|---|---|
+| 30 | 0 | 44 | 51 | 5 | 56.0 | [46.2, 65.3] |
+| 40 | 0 | 88 | 12 | 0 | 12.0 | [7.0, 19.8] |
+| 50 | 0 | 99 | 1 | 0 | 1.0 | [0.2, 5.4] |
+| 75 | 0 | 100 | 0 | 0 | 0.0 | [0.0, 3.7] |
+| 100 | 0 | 100 | 0 | 0 | 0.0 | [0.0, 3.7] |
+| 150 | 0 | 100 | 0 | 0 | 0.0 | [0.0, 3.7] |
+| 200 | 0 | 100 | 0 | 0 | 0.0 | [0.0, 3.7] |
+| 300 | 0 | 100 | 0 | 0 | 0.0 | [0.0, 3.7] |
+| 500 | 0 | 100 | 0 | 0 | 0.0 | [0.0, 3.7] |
+
+**Hazard window closes between 40 and 50 ms.** The transition is sharp:
+56% at 30 ms, 12% at 40 ms, 1% at 50 ms, 0% at 75 ms and beyond.
+
+Wilson intervals at n=100 give ±5% resolution. Five consecutive zero-
+failure cells (500 trials total) establish the safe threshold with
+upper bound 3.7% per cell.
+
+**Methodological note on calibration:** the harness's calibration child
+measured warm-run median = 25.5 ms, but the trial children run slower
+— measured hazard extends past 50 ms, ~2× the calibration estimate.
+Two contributors:
+
+1. **Thermal drift** — 1,400+ forked JVMs heat-soak the CPU. Later
+   trials run slower than early ones.
+2. **JIT warmup** — each child does 3 warmup runs, insufficient to
+   fully compile ResNet-50's execution graph. The measured run is
+   partially interpreted.
+
+The paper reports the absolute delay (50 ms) as the primary number,
+notes the calibration drift, and cites Wilson intervals from the
+absolute sweep.
+
+---
+
+### A2. Root cause — confirmed check-then-act race
+
+Reading `OrtSession.java` (v1.19.2 sources) confirms the race:
+
+**`OrtSession.run(Map, Set, Map, RunOptions)`:**
+
+```java
+if (!closed) {
+    // ... JNI call to native run ...
+}

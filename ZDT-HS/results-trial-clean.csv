@@ -1,0 +1,16 @@
+delayUs,trial,class,terminateLatencyUs,closeUs,runUs,runDoneAtClose,exit
+30000,6,late,,9629,27762,true,0
+300000,71,late,,10862,30848,true,0
+200000,72,late,,10503,28289,true,0
+30000,73,late,,10406,24865,true,0
+40000,79,late,,7765,28638,true,0
+300000,74,late,,11449,35143,true,0
+150000,85,late,,10013,34662,true,0
+200000,42,late,,13375,32603,true,0
+100000,60,late,,8216,30635,true,0
+200000,77,late,,11266,35182,true,0
+50000,47,late,,12309,36752,true,0
+200000,40,late,,6558,30957,true,0
+150000,73,late,,8941,33620,true,0
+200000,90,late,,6207,32429,true,0
+100000,25,late,,4770,31916,true,0

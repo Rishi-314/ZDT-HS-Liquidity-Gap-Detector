@@ -3,54 +3,111 @@ package com.EDI.ZDT_HS.lifecycle;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
 public class CloseRaceHarness {
-    // args: javaExe classpath modelPath trialsPerDelay intraOpThreads outCsv
+    // args: javaExe classpath modelPath trialsPerDelay intraOpThreads outCsv [mode]
+    //   mode defaults to "terminate-then-close"; pass "trial" for the crashy baseline.
     public static void main(String[] a) throws Exception {
         String java = a[0], cp = a[1], model = a[2];
         int n = Integer.parseInt(a[3]), threads = Integer.parseInt(a[4]);
         Path csv = Path.of(a[5]);
+        String mode = a.length > 6 ? a[6] : "terminate-then-close";
 
         String cal = runChild(java, cp, Files.createTempDirectory("cal"), "calibrate", model, 0, threads).out;
         long medianUs = parseField(cal, "runMedianUs");
         long idleCloseUs = parseField(cal, "idleCloseUs");
-        System.out.println("Calibration: warm run median=" + medianUs + "us, idle close=" + idleCloseUs + "us");
+        // Calibration print no longer needed: we drive the sweep with absolute delays.
+        // System.out.println("Calibration: warm run median=" + medianUs + "us, idle close=" + idleCloseUs + "us");
 
-        double[] fractions = {0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1};
+        // Sanity check: pre-terminate should abort the next run cleanly.
+        Child pre = runChild(java, cp, Files.createTempDirectory("preterm"),
+                "pre-terminate", model, 0, threads);
+        System.out.println("pre-terminate sanity: " + pre.out.trim().replace('\n', ' '));
+        System.out.println();
+
+        long[] delaysUs = {
+            30_000, 500_000
+        };
+        
+
+        // Build (delay, trialIndex) pairs, then shuffle with a fixed seed so thermal
+        // drift does not correlate with delay order but runs stay reproducible.
+        List<long[]> trials = new ArrayList<>(delaysUs.length * n);
+        for (long d : delaysUs) for (int i = 0; i < n; i++) trials.add(new long[]{d, i});
+        Collections.shuffle(trials, new Random(42));
+
+        // Bins per delay: [clean, late, crashed, hung, terminate_ignored]
+        Map<Long, int[]> bins = new LinkedHashMap<>();
+        for (long d : delaysUs) bins.put(d, new int[5]);
+
+        System.out.println("mode=" + mode);
         try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(csv))) {
-            w.println("fraction,delayUs,trial,class,closeUs,runDoneAtClose,exit");
-            System.out.println("frac  delayUs  n  clean late crashed hung | fail%  Wilson95");
-            for (double f : fractions) {
-                long delayUs = Math.round(f * medianUs);
-                int clean = 0, late = 0, crashed = 0, hung = 0;
-                for (int i = 0; i < n; i++) {
-                    Path dir = Files.createTempDirectory("trial");
-                    Child c = runChild(java, cp, dir, "trial", model, delayUs, threads);
-                    boolean hsErr;
-                    try (var s = Files.list(dir)) { hsErr = s.anyMatch(p -> p.getFileName().toString().startsWith("hs_err")); }
-                    String cls;
-                    if (c.timedOut) cls = "hung_process";
-                    else if (hsErr || (c.exit != 0 && !c.out.contains("hung_worker"))) cls = "crashed";
-                    else if (c.out.contains("hung_worker")) cls = "hung_worker";
-                    else if (c.out.contains("outcome=clean")) cls = "clean";
-                    else if (c.out.contains("outcome=late")) cls = "late";
-                    else cls = "unknown";
-                    switch (cls) {
-                        case "clean" -> clean++;
-                        case "late" -> late++;
-                        case "crashed" -> crashed++;
-                        default -> hung++;
-                    }
-                    w.printf("%.2f,%d,%d,%s,%s,%s,%d%n", f, delayUs, i, cls,
-                        field(c.out, "closeUs"), field(c.out, "runDoneAtClose"), c.exit);
+            w.println("delayUs,trial,class,terminateLatencyUs,closeUs,runUs,runDoneAtClose,exit");
+
+            for (long[] tr : trials) {
+                long delayUs = tr[0];
+                int i = (int) tr[1];
+                Path dir = Files.createTempDirectory("trial");
+                Child c = runChild(java, cp, dir, mode, model, delayUs, threads);
+                boolean hsErr;
+                try (var s = Files.list(dir)) {
+                    hsErr = s.anyMatch(p -> p.getFileName().toString().startsWith("hs_err"));
                 }
-                int fail = crashed + hung;
-                double[] ci = wilson(fail, n);
-                System.out.printf("%.2f  %7d  %d  %5d %4d %7d %4d | %5.1f  [%.1f, %.1f]%n",
-                    f, delayUs, n, clean, late, crashed, hung, 100.0 * fail / n, 100 * ci[0], 100 * ci[1]);
+
+                String cls;
+                if (c.timedOut) {
+                    cls = "hung_process";
+                } else if (c.out.contains("outcome=terminate_ignored")) {
+                    cls = "terminate_ignored";
+                } else if (c.out.contains("outcome=hung_worker")) {
+                    cls = "hung_worker";
+                } else if (hsErr || c.exit != 0) {
+                    cls = "crashed";
+                } else if (c.out.contains("outcome=terminated_clean")
+                        || c.out.contains("outcome=clean")) {
+                    cls = "clean";
+                } else if (c.out.contains("outcome=late")) {
+                    cls = "late";
+                } else {
+                    cls = "unknown";
+                }
+
+                int[] b = bins.get(delayUs);
+                switch (cls) {
+                    case "clean" -> b[0]++;
+                    case "late" -> b[1]++;
+                    case "crashed" -> b[2]++;
+                    case "terminate_ignored" -> b[4]++;
+                    default -> b[3]++; // hung_process, hung_worker, unknown
+                }
+
+                w.printf("%d,%d,%s,%s,%s,%s,%s,%d%n",
+                    delayUs, i, cls,
+                    field(c.out, "terminateLatencyUs"),
+                    field(c.out, "closeUs"),
+                    field(c.out, "runUs"),
+                    field(c.out, "runDoneAtClose"),
+                    c.exit);
                 w.flush();
+            }
+
+            System.out.println();
+            System.out.println("delayUs  n  clean late crashed hung termIgn | fail%  Wilson95");
+            for (long d : delaysUs) {
+                int[] b = bins.get(d);
+                int clean = b[0], late = b[1], crashed = b[2], hung = b[3], termIgn = b[4];
+                int fail = crashed + hung + termIgn;
+                double[] ci = wilson(fail, n);
+                System.out.printf("%7d  %d  %5d %4d %7d %4d %7d | %5.1f  [%.1f, %.1f]%n",
+                    d, n, clean, late, crashed, hung, termIgn,
+                    100.0 * fail / n, 100 * ci[0], 100 * ci[1]);
             }
         }
     }
