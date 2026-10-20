@@ -7,7 +7,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+
+import com.EDI.ZDT_HS.config.ZdtConfig;
 
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
@@ -20,13 +24,13 @@ import jakarta.annotation.PreDestroy;
 @Component
 public class NaiveVersionManager {
 
-    /** Time after which a TERMINATING version that still has active requests is quarantined. */
-    public static final long DRAIN_DEADLINE_MS = 5000L;
+    private static final Logger log = LoggerFactory.getLogger(NaiveVersionManager.class);
 
     private final OrtEnvironment env = OrtEnvironment.getEnvironment();
     private final ConcurrentHashMap<String, ModelVersion> versions = new ConcurrentHashMap<>();
     private final AtomicReference<String> currentVersionId = new AtomicReference<>();
 
+    private final ZdtConfig config;
     private final MeterRegistry registry;
     private final Counter loadCounter;
     private final Counter swapCounter;
@@ -38,7 +42,8 @@ public class NaiveVersionManager {
                 return t;
             });
 
-    public NaiveVersionManager(MeterRegistry registry) {
+    public NaiveVersionManager(ZdtConfig config, MeterRegistry registry) {
+        this.config = config;
         this.registry = registry;
         this.loadCounter = Counter.builder("model.load.count")
                 .description("Number of model versions loaded")
@@ -50,21 +55,49 @@ public class NaiveVersionManager {
 
     @PostConstruct
     void startWatchdog() {
-        // Sweep every 500ms; quarantine check runs on every sweep
-        watchdog.scheduleAtFixedRate(this::sweep, 500, 500, TimeUnit.MILLISECONDS);
+        long interval = config.getModel().getWatchdogIntervalMs();
+        watchdog.scheduleAtFixedRate(this::sweep, interval, interval, TimeUnit.MILLISECONDS);
+        log.info("Watchdog started (interval={}ms, drainDeadline={}ms)",
+                interval, config.getModel().getDrainDeadlineMs());
     }
 
     @PreDestroy
     void stopWatchdog() {
+        log.info("Shutdown — stopping watchdog");
         watchdog.shutdownNow();
+        try { watchdog.awaitTermination(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+        log.info("Shutdown — draining versions");
+        for (ModelVersion v : versions.values()) {
+            try { v.markForEviction(); } catch (Exception e) {
+                log.warn("Error draining {}: {}", v.getVersionId(), e.getMessage());
+            }
+        }
+        // Wait for refcounts to hit 0
+        long deadline = System.currentTimeMillis() + config.getModel().getDrainDeadlineMs();
+        while (System.currentTimeMillis() < deadline) {
+            boolean allDrained = versions.values().stream()
+                    .allMatch(v -> v.getActiveRequestCount() == 0
+                            || v.getState() == ModelVersion.State.CLOSED
+                            || v.getState() == ModelVersion.State.QUARANTINED);
+            if (allDrained) break;
+            try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+        }
+        long remaining = versions.values().stream()
+                .filter(v -> v.getState() != ModelVersion.State.CLOSED)
+                .count();
+        if (remaining > 0) {
+            log.warn("Shutdown — {} version(s) did not drain cleanly", remaining);
+        } else {
+            log.info("Shutdown — all versions closed cleanly");
+        }
     }
 
     private void sweep() {
         for (ModelVersion v : versions.values()) {
             try {
-                v.checkDrainDeadline(DRAIN_DEADLINE_MS);
+                v.checkDrainDeadline(config.getModel().getDrainDeadlineMs());
             } catch (Exception e) {
-                System.err.println(">>> Watchdog error on " + v.getVersionId() + ": " + e.getMessage());
+                log.error("Watchdog error on {}", v.getVersionId(), e);
             }
         }
     }
@@ -72,8 +105,8 @@ public class NaiveVersionManager {
     public void loadVersion(String versionId, String modelPath) throws Exception {
         ModelVersion existing = versions.get(versionId);
         if (existing != null && !existing.isActive()) {
-            System.err.println(">>> WARNING: overwriting non-active version " + versionId
-                + " (state=" + existing.getState() + ")");
+            log.warn("Overwriting non-active version {} (state={})",
+                    versionId, existing.getState());
         }
 
         OrtSession session = env.createSession(modelPath, new OrtSession.SessionOptions());
@@ -88,7 +121,7 @@ public class NaiveVersionManager {
 
         versions.put(versionId, version);
         loadCounter.increment();
-        System.out.println(">>> Loaded model version: " + versionId + " from " + modelPath);
+        log.info("Loaded model version: {} from {}", versionId, modelPath);
     }
 
     public void swapTo(String versionId) {
@@ -98,11 +131,11 @@ public class NaiveVersionManager {
         }
         if (!target.isActive()) {
             throw new IllegalStateException(
-                "Version " + versionId + " is not active (state=" + target.getState() + ")");
+                    "Version " + versionId + " is not active (state=" + target.getState() + ")");
         }
         String previousId = currentVersionId.getAndSet(versionId);
         swapCounter.increment();
-        System.out.println(">>> Swapped current version: " + previousId + " -> " + versionId);
+        log.info("Swapped current version: {} -> {}", previousId, versionId);
         if (previousId != null && !previousId.equals(versionId)) {
             ModelVersion previous = versions.get(previousId);
             if (previous != null) {
@@ -111,10 +144,6 @@ public class NaiveVersionManager {
         }
     }
 
-    /**
-     * Acquire the current version. Caller MUST release the returned lease in a
-     * finally block. Throws if the current version is not ACTIVE.
-     */
     public ModelVersion.Lease acquireCurrent() {
         String id = currentVersionId.get();
         if (id == null) {

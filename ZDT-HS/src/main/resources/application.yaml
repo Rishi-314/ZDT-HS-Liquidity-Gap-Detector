@@ -1,15 +1,54 @@
 spring:
   application:
     name: ZDT-HS
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  mvc:
+    async:
+      request-timeout: 120000
 
 server:
   port: 8081
+  shutdown: graceful
+  tomcat:
+    max-http-form-post-size: 20MB
+    max-swallow-size: 20MB
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
-    metrics:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    livenessstate:
       enabled: true
+    readinessstate:
+      enabled: true
+
+zdt:
+  model:
+    drain-deadline-ms: 5000
+    watchdog-interval-ms: 500
+    max-input-floats: 1000000
+    max-request-bytes: 20971520
+  inference:
+    request-timeout-ms: 30000
+  models:
+    v1:
+      path: src/main/resources/models/model-v1.onnx
+    v2:
+      path: src/main/resources/models/model-v2.onnx
+  cors:
+    allowed-origins: "*"
+
+logging:
+  level:
+    root: INFO
+    com.EDI.ZDT_HS: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{correlationId:-}] %logger{36} - %msg%n"
