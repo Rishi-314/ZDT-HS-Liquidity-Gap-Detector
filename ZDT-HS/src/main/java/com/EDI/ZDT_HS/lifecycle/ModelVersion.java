@@ -137,8 +137,8 @@ public class ModelVersion {
             registry.remove(activeRequestsGauge);
             registry.remove(retiringGauge);
             try { runOptions.close(); } catch (Exception ignored) {}
-            onClosed.accept(this);
             state.set(State.CLOSED);
+            onClosed.accept(this);
             System.out.println(">>> Evicted model version: " + versionId
                 + " [instance=" + instanceId.substring(0, 8) + "]");
         } catch (Exception e) {

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -38,6 +39,13 @@ public class NaiveVersionManager {
     private final ScheduledExecutorService watchdog =
             Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "eviction-watchdog");
+                t.setDaemon(true);
+                return t;
+            });
+
+    private final ExecutorService historyExecutor =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "history-writer");
                 t.setDaemon(true);
                 return t;
             });
@@ -95,6 +103,8 @@ public class NaiveVersionManager {
         } else {
             log.info("Shutdown — all versions closed cleanly");
         }
+        historyExecutor.shutdown();
+        try { historyExecutor.awaitTermination(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
     }
 
     private void sweep() {
@@ -120,13 +130,15 @@ public class NaiveVersionManager {
             version = new ModelVersion(versionId, session, env, registry,
                     v -> {
                         versions.remove(versionId, v);
-                        try {
-                            history.recordClose(v.getVersionId(), v.getInstanceId(),
-                                    v.getState().name());
-                        } catch (Exception e) {
-                            log.warn("Failed to record close of {}: {}",
-                                    v.getVersionId(), e.getMessage());
-                        }
+                        historyExecutor.submit(() -> {
+                            try {
+                                history.recordClose(v.getVersionId(), v.getInstanceId(),
+                                        v.getState().name());
+                            } catch (Exception e) {
+                                log.warn("Failed to record close of {}: {}",
+                                        v.getVersionId(), e.getMessage());
+                            }
+                        });
                     });
         } catch (OrtException e) {
             try { session.close(); } catch (Exception ignored) {}
@@ -135,11 +147,13 @@ public class NaiveVersionManager {
 
         versions.put(versionId, version);
         loadCounter.increment();
-        try {
-            history.recordLoad(versionId, version.getInstanceId(), modelPath);
-        } catch (Exception e) {
-            log.warn("Failed to record load of {}: {}", versionId, e.getMessage());
-        }
+        historyExecutor.submit(() -> {
+            try {
+                history.recordLoad(versionId, version.getInstanceId(), modelPath);
+            } catch (Exception e) {
+                log.warn("Failed to record load of {}: {}", versionId, e.getMessage());
+            }
+        });
         log.info("Loaded model version: {} from {}", versionId, modelPath);
     }
 
@@ -153,6 +167,7 @@ public class NaiveVersionManager {
                     "Version " + versionId + " is not active (state=" + target.getState() + ")");
         }
         String previousId = currentVersionId.getAndSet(versionId);
+        if (previousId != null && previousId.equals(versionId)) return;
         swapCounter.increment();
         log.info("Swapped current version: {} -> {}", previousId, versionId);
         try {

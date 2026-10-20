@@ -2,622 +2,634 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>ZDT-HS · Hot-Swap Research Dashboard</title>
+<title>ZDT-HS · Live Operations Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root {
-    --bg:        #f5f7fb;
-    --panel:     #ffffff;
-    --border:    #dde5ef;
-    --text:      #1a2233;
-    --muted:     #6b7894;
-    --accent:    #2563eb;
-    --accent-bg: #eff4ff;
-    --ok:        #059669;
-    --ok-bg:     #ecfdf5;
-    --warn:      #d97706;
-    --warn-bg:   #fffbeb;
-    --err:       #dc2626;
-    --err-bg:    #fef2f2;
-    --pinned:    #9333ea;
-    --pinned-bg: #faf5ff;
-    --mono:      ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --bg: #0a0e1a;
+    --panel: #131a2e;
+    --panel-2: #1a2340;
+    --border: #253047;
+    --border-glow: #3b4a6b;
+    --text: #e4e9f2;
+    --muted: #8b95a9;
+    --accent: #4a9eff;
+    --accent-dim: #2a6bc4;
+    --ok: #10b981;
+    --ok-bg: rgba(16, 185, 129, 0.12);
+    --warn: #f59e0b;
+    --warn-bg: rgba(245, 158, 11, 0.12);
+    --err: #ef4444;
+    --err-bg: rgba(239, 68, 68, 0.12);
+    --purple: #a855f7;
+    --purple-bg: rgba(168, 85, 247, 0.12);
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: -apple-system, "Segoe UI", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+  html, body {
+    margin: 0; padding: 0;
     background: var(--bg);
     color: var(--text);
+    font-family: var(--sans);
     font-size: 14px;
     line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
   }
-  .container { max-width: 1400px; margin: 0 auto; padding: 24px 32px 64px; }
+  body {
+    background-image:
+      radial-gradient(circle at 10% 10%, rgba(74, 158, 255, 0.05) 0%, transparent 50%),
+      radial-gradient(circle at 90% 90%, rgba(168, 85, 247, 0.05) 0%, transparent 50%);
+    min-height: 100vh;
+  }
+  .container { max-width: 1600px; margin: 0 auto; padding: 24px 32px 80px; }
 
+  /* ──────── header ──────── */
   header {
     display: flex; align-items: center; justify-content: space-between;
-    padding-bottom: 20px; margin-bottom: 24px;
-    border-bottom: 2px solid var(--border);
+    padding-bottom: 20px; margin-bottom: 28px;
+    border-bottom: 1px solid var(--border);
   }
-  header h1 { font-size: 24px; margin: 0; font-weight: 800; letter-spacing: -0.4px; }
-  header .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
-  .status {
-    display: flex; align-items: center; gap: 10px;
-    font-family: var(--mono); font-size: 13px; color: var(--muted);
+  header .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--purple) 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-weight: 800; font-size: 16px;
+    color: white; letter-spacing: -1px;
   }
-  .dot {
-    width: 10px; height: 10px; border-radius: 50%;
-    background: var(--muted); transition: background 0.3s;
+  header h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: -0.3px; }
+  header .subtitle { font-size: 12px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+  .header-status {
+    display: flex; align-items: center; gap: 20px;
+    font-family: var(--mono); font-size: 12px;
   }
-  .dot.up   { background: var(--ok); box-shadow: 0 0 10px rgba(5,150,105,.5); }
-  .dot.down { background: var(--err); box-shadow: 0 0 10px rgba(220,38,38,.5); }
+  .pulse-dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted); margin-right: 6px;
+    transition: all 0.3s;
+  }
+  .pulse-dot.up { background: var(--ok); box-shadow: 0 0 10px var(--ok); animation: pulse 2s infinite; }
+  .pulse-dot.down { background: var(--err); box-shadow: 0 0 10px var(--err); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
 
+  /* ──────── sections ──────── */
   section { margin-bottom: 28px; }
   section h2 {
-    font-size: 12px; font-weight: 800; letter-spacing: 1.4px;
+    font-size: 10px; font-weight: 800; letter-spacing: 1.8px;
     text-transform: uppercase; color: var(--muted);
     margin: 0 0 14px 0;
+    display: flex; align-items: center; gap: 10px;
+  }
+  section h2::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
   }
 
-  /* counter cards */
-  .cards.counters { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
-  .card {
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 10px; padding: 16px 18px;
-    transition: all 0.2s;
-  }
-  .card .label {
-    font-size: 11px; color: var(--muted); text-transform: uppercase;
-    letter-spacing: 0.9px; font-weight: 700; margin-bottom: 8px;
-  }
-  .card .value {
-    font-family: var(--mono); font-size: 32px; font-weight: 800;
-    line-height: 1.05; letter-spacing: -1px;
-  }
-  .card .value.small { font-size: 22px; }
-  .card .value .unit {
-    font-size: 14px; color: var(--muted); font-weight: 500;
-    margin-left: 4px; letter-spacing: 0;
-  }
-  .card.accent  { border-color: var(--accent); background: var(--accent-bg); }
-  .card.accent .value { color: var(--accent); }
-  .card.good    { border-color: #a7f3d0; background: var(--ok-bg); }
-  .card.good .value { color: var(--ok); }
-  .card.warn    { border-color: #fde68a; background: var(--warn-bg); }
-  .card.warn .value { color: var(--warn); }
-  .card.pulse   { transform: scale(1.04); box-shadow: 0 0 0 4px var(--accent-bg); }
-
-  /* memory timeline */
-  .chart-wrap {
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 10px; padding: 16px 20px;
-  }
-  .chart-toolbar {
-    display: flex; gap: 10px; align-items: center;
-    margin-bottom: 12px; flex-wrap: wrap;
-  }
-  .chart-legend { display: flex; gap: 18px; margin-left: auto; font-size: 12px; }
-  .chart-legend span { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-  .chart-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-  .chart-canvas-wrap { position: relative; height: 260px; }
-
-  /* findings */
-  .findings-grid {
+  /* ──────── hero cards ──────── */
+  .hero-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-    gap: 16px;
+    grid-template-columns: 1.4fr repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 14px;
   }
-  .finding {
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 10px; padding: 16px 18px;
-    border-left-width: 5px;
-    display: flex; flex-direction: column; gap: 12px;
+  .hero-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
   }
-  .finding.fixed    { border-left-color: var(--ok); }
-  .finding.bounded  { border-left-color: var(--accent); }
-  .finding.open     { border-left-color: var(--err); }
-  .finding.baseline { border-left-color: var(--muted); }
-  .finding .id {
-    font-family: var(--mono); font-size: 11px; font-weight: 800;
-    color: var(--muted); letter-spacing: 1px;
+  .hero-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.3;
   }
-  .finding .title { font-size: 15px; font-weight: 800; margin: 3px 0 6px; }
-  .finding .headline { font-size: 13px; color: var(--text); line-height: 1.45; }
-
-  /* before/after bars */
-  .ba-bars { display: flex; flex-direction: column; gap: 6px; }
-  .ba-row { display: flex; align-items: center; gap: 10px; }
-  .ba-label {
+  .hero-card.primary::before {
+    background: linear-gradient(90deg, var(--accent), var(--purple));
+    opacity: 1;
+  }
+  .hero-card .label {
     font-size: 10px; color: var(--muted); text-transform: uppercase;
-    letter-spacing: 1px; font-weight: 700;
-    width: 52px; flex-shrink: 0;
+    letter-spacing: 1.2px; font-weight: 700; margin-bottom: 8px;
   }
-  .ba-track {
-    flex: 1; height: 26px; background: #eef2f8; border-radius: 5px;
-    position: relative; overflow: hidden;
+  .hero-card .value {
+    font-family: var(--mono); font-size: 32px; font-weight: 800;
+    line-height: 1; letter-spacing: -1.2px;
+    font-variant-numeric: tabular-nums;
   }
-  .ba-fill {
-    height: 100%; border-radius: 5px;
-    display: flex; align-items: center; padding: 0 10px;
-    font-family: var(--mono); font-size: 12px; font-weight: 700;
-    color: white; transition: width 0.6s ease;
-    white-space: nowrap;
+  .hero-card .value.mid { font-size: 24px; }
+  .hero-card .sublabel {
+    font-size: 11px; color: var(--muted); margin-top: 6px;
+    font-family: var(--mono);
   }
-  .ba-fill.err    { background: linear-gradient(90deg, #ef4444, #dc2626); }
-  .ba-fill.warn   { background: linear-gradient(90deg, #f59e0b, #d97706); }
-  .ba-fill.ok     { background: linear-gradient(90deg, #10b981, #059669); }
-  .ba-fill.accent { background: linear-gradient(90deg, #3b82f6, #2563eb); }
-  .ba-fill.muted  { background: linear-gradient(90deg, #94a3b8, #64748b); }
-
-  /* trade-off card */
-  .tradeoff {
-    background: linear-gradient(135deg, #fef3c7 0%, #fef9c3 100%);
-    border: 2px solid #fbbf24; border-radius: 12px;
-    padding: 22px 26px;
+  .hero-card .state-badge {
+    display: inline-block; padding: 3px 10px; border-radius: 5px;
+    font-size: 10px; font-weight: 800; letter-spacing: 0.8px;
+    text-transform: uppercase; margin-top: 8px;
   }
-  .tradeoff h3 {
-    margin: 0 0 16px 0; font-size: 16px; font-weight: 800; color: #78350f;
-    letter-spacing: -0.2px;
-  }
-  .tradeoff-grid {
-    display: grid; grid-template-columns: 1fr 80px 1fr; gap: 20px;
-    align-items: center;
-  }
-  .tradeoff-side {
-    background: white; border-radius: 8px; padding: 14px 18px;
-    text-align: center;
-  }
-  .tradeoff-side .lbl {
-    font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px;
-    color: var(--muted); font-weight: 700; margin-bottom: 6px;
-  }
-  .tradeoff-side .num {
-    font-family: var(--mono); font-size: 28px; font-weight: 800;
-    line-height: 1; letter-spacing: -1px;
-  }
-  .tradeoff-side .desc { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .tradeoff-arrow {
-    font-size: 36px; text-align: center; color: #b45309;
-  }
-  .tradeoff-note {
-    text-align: center; font-size: 13px; color: #78350f;
-    margin-top: 16px; font-weight: 600;
+  .state-badge.ACTIVE    { background: var(--ok-bg); color: var(--ok); }
+  .state-badge.DRAINING  { background: var(--warn-bg); color: var(--warn); }
+  .state-badge.TERMINATING { background: var(--warn-bg); color: var(--warn); }
+  .state-badge.CLOSING   { background: var(--err-bg); color: var(--err); }
+  .state-badge.CLOSED    { background: var(--panel-2); color: var(--muted); }
+  .state-badge.QUARANTINED { background: var(--purple-bg); color: var(--purple); }
+  .hero-card.flash { animation: flash 0.6s ease-out; }
+  @keyframes flash {
+    0% { box-shadow: 0 0 0 0 var(--accent); }
+    50% { box-shadow: 0 0 0 8px rgba(74, 158, 255, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(74, 158, 255, 0); }
   }
 
-  /* versions table */
+  /* ──────── two-column layout ──────── */
+  .two-col {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+    margin-bottom: 28px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .panel .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .panel .panel-title {
+    font-size: 11px; font-weight: 800; letter-spacing: 1.2px;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .panel .panel-badge {
+    font-size: 10px; font-family: var(--mono); color: var(--muted);
+    background: var(--panel-2); padding: 3px 8px; border-radius: 4px;
+  }
+
+  /* ──────── state machine ──────── */
+  .state-machine {
+    display: flex; align-items: center; gap: 8px;
+    padding: 16px 0;
+    flex-wrap: wrap;
+  }
+  .sm-node {
+    padding: 10px 14px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 11px; font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+    transition: all 0.4s ease;
+    position: relative;
+  }
+  .sm-node.active {
+    background: var(--ok-bg);
+    border-color: var(--ok);
+    color: var(--ok);
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.3);
+  }
+  .sm-node.retiring {
+    background: var(--warn-bg);
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+  .sm-node.quarantined {
+    background: var(--purple-bg);
+    border-color: var(--purple);
+    color: var(--purple);
+  }
+  .sm-arrow { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+
+  /* ──────── version table ──────── */
   table {
-    width: 100%; border-collapse: collapse; background: var(--panel);
-    border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    width: 100%; border-collapse: collapse;
   }
   th, td {
-    text-align: left; padding: 11px 14px;
-    border-bottom: 1px solid var(--border); font-size: 13px;
+    text-align: left; padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
   }
   tr:last-child td { border-bottom: none; }
   th {
     font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
-    color: var(--muted); font-weight: 800; background: #fafbfd;
+    color: var(--muted); font-weight: 800;
+    padding-top: 0;
   }
-  td.mono { font-family: var(--mono); font-size: 12px; }
-  td.mono.dim { color: var(--muted); }
-  .badge {
-    display: inline-block; padding: 3px 10px; border-radius: 5px;
-    font-size: 10px; font-weight: 800; letter-spacing: 0.6px;
-    text-transform: uppercase;
-  }
-  .badge.alive   { background: var(--ok-bg); color: var(--ok); }
-  .badge.marked  { background: var(--warn-bg); color: var(--warn); }
-  .badge.pinned  { background: var(--pinned-bg); color: var(--pinned); }
-  .badge.zero    { background: #eef2f8; color: var(--muted); }
+  td.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  td.dim { color: var(--muted); }
 
-  /* controls */
-  .controls { display: flex; flex-wrap: wrap; gap: 10px; }
+  /* ──────── memory chart ──────── */
+  .chart-wrap { position: relative; height: 220px; margin-top: 8px; }
+
+  /* ──────── hazard card ──────── */
+  .hazard-card {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0%, rgba(168, 85, 247, 0.08) 100%);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 12px;
+    padding: 20px 24px;
+  }
+  .hazard-card .hazard-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .hazard-card .hazard-title {
+    font-size: 14px; font-weight: 800; letter-spacing: -0.2px;
+  }
+  .hazard-card .hazard-tag {
+    background: var(--err-bg); color: var(--err);
+    font-size: 10px; font-weight: 800; padding: 3px 10px;
+    border-radius: 5px; letter-spacing: 0.8px;
+  }
+  .hazard-card .hazard-tag.fixed { background: var(--ok-bg); color: var(--ok); }
+  .hazard-nums {
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px;
+    align-items: center;
+  }
+  .hazard-side {
+    background: var(--panel);
+    border-radius: 8px; padding: 14px;
+    text-align: center;
+  }
+  .hazard-side .lbl {
+    font-size: 9px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 1.2px; font-weight: 700;
+  }
+  .hazard-side .num {
+    font-family: var(--mono); font-size: 26px; font-weight: 800;
+    margin-top: 4px; letter-spacing: -1px;
+  }
+  .hazard-side .desc { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .hazard-arrow { font-size: 24px; color: var(--muted); }
+
+  /* ──────── controls ──────── */
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; }
   button {
-    background: var(--panel); color: var(--text);
-    border: 1px solid var(--border); border-radius: 8px;
-    padding: 11px 18px; font-family: inherit; font-size: 13px;
-    font-weight: 700; cursor: pointer; transition: all 0.15s;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 10px 16px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    letter-spacing: 0.2px;
   }
   button:hover:not(:disabled) {
-    border-color: var(--accent); color: var(--accent);
-    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(74, 158, 255, 0.06);
   }
   button:active:not(:disabled) { transform: translateY(1px); }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
   button.primary {
-    background: var(--accent); color: white; border-color: var(--accent);
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dim) 100%);
+    color: white; border-color: transparent;
   }
-  button.primary:hover:not(:disabled) { background: #1d4ed8; color: white; }
-  button.danger { border-color: #fecaca; color: var(--err); }
-  button.danger:hover:not(:disabled) { background: var(--err-bg); color: var(--err); }
-  button.ghost { background: transparent; }
+  button.primary:hover:not(:disabled) {
+    background: linear-gradient(135deg, #5aa8ff 0%, #3a7be0 100%);
+    color: white;
+  }
+  button.danger {
+    background: var(--err-bg);
+    color: var(--err);
+    border-color: rgba(239, 68, 68, 0.4);
+  }
+  button.danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.2);
+    border-color: var(--err);
+    color: var(--err);
+  }
 
-  /* log */
+  /* ──────── log ──────── */
   .log {
-    background: #0d1421; color: #cbd5e1;
-    border-radius: 10px; padding: 14px 16px;
-    font-family: var(--mono); font-size: 12px;
-    height: 200px; overflow-y: auto; line-height: 1.7;
+    background: #060a12;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-family: var(--mono);
+    font-size: 11px;
+    height: 180px;
+    overflow-y: auto;
+    line-height: 1.7;
   }
-  .log .row { display: flex; gap: 12px; }
-  .log .t { color: #64748b; flex-shrink: 0; }
-  .log .msg { color: #cbd5e1; }
-  .log .ok   { color: #4ade80; }
-  .log .warn { color: #fbbf24; }
-  .log .err  { color: #f87171; }
-  .log .info { color: #60a5fa; }
+  .log::-webkit-scrollbar { width: 6px; }
+  .log::-webkit-scrollbar-track { background: transparent; }
+  .log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .log .line { display: flex; gap: 10px; }
+  .log .ts { color: #4a5568; flex-shrink: 0; }
+  .log .msg { color: #a0aec0; }
+  .log .msg.ok { color: var(--ok); }
+  .log .msg.warn { color: var(--warn); }
+  .log .msg.err { color: var(--err); }
+  .log .msg.info { color: var(--accent); }
 
+  /* ──────── footer ──────── */
   footer {
-    text-align: center; color: var(--muted); font-size: 12px;
-    margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border);
+    text-align: center;
+    color: var(--muted);
+    font-size: 11px;
+    font-family: var(--mono);
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  @media (max-width: 1200px) {
+    .hero-grid { grid-template-columns: 1fr 1fr; }
+    .two-col { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
 <div class="container">
 
-<header>
-  <div>
-    <h1>ZDT-HS · Hot-Swap ML Model System</h1>
-    <div class="sub">Reproduced Acumos concept · Stress-tested across Stages 2–3 · Live observability</div>
-  </div>
-  <div class="status">
-    <span id="dot" class="dot"></span>
-    <span id="statusText">connecting…</span>
-    <span id="pidText" class="mono"></span>
-  </div>
-</header>
-
-<!-- COUNTERS -->
-<section>
-  <h2>Live Counters</h2>
-  <div class="cards counters">
-    <div class="card accent">
-      <div class="label">Current version</div>
-      <div class="value small" id="currentVersion">—</div>
-    </div>
-    <div class="card" id="card-load">
-      <div class="label">Loads</div>
-      <div class="value" id="loadCount">—</div>
-    </div>
-    <div class="card" id="card-swap">
-      <div class="label">Swaps</div>
-      <div class="value" id="swapCount">—</div>
-    </div>
-    <div class="card good" id="card-evict">
-      <div class="label">Clean evictions</div>
-      <div class="value" id="evictCount">—</div>
-    </div>
-    <div class="card warn" id="card-forced">
-      <div class="label">Forced evictions</div>
-      <div class="value" id="forcedCount">—</div>
-    </div>
-  </div>
-</section>
-
-<!-- MEMORY TIMELINE -->
-<section>
-  <h2>Live Memory Timeline</h2>
-  <div class="chart-wrap">
-    <div class="chart-toolbar">
-      <button id="rec-btn" class="primary" onclick="toggleRecord()">▶ Start Recording</button>
-      <button onclick="resetRecording()">Reset</button>
-      <span id="rec-status" style="color:var(--muted); font-size:12px;">not recording</span>
-      <div class="chart-legend">
-        <span><i style="background:#2563eb"></i>Working Set</span>
-        <span><i style="background:#dc2626"></i>NMT Committed</span>
-        <span><i style="background:#059669"></i>Heap Used</span>
+  <header>
+    <div class="brand">
+      <div class="logo">ZDT</div>
+      <div>
+        <h1>Hot-Swap ML Model System</h1>
+        <div class="subtitle">ZDT-HS · ONNX Runtime 1.19.2 · Spring Boot 4.0.8</div>
       </div>
     </div>
-    <div class="chart-canvas-wrap">
-      <canvas id="memChart"></canvas>
+    <div class="header-status">
+      <span><span id="statusDot" class="pulse-dot"></span><span id="statusText">connecting…</span></span>
+      <span id="pidText" style="color:var(--muted);"></span>
+      <span id="uptimeText" style="color:var(--muted);"></span>
     </div>
-  </div>
-</section>
+  </header>
 
-<!-- FINDINGS -->
-<section>
-  <h2>Findings · Before vs After</h2>
-  <div class="findings-grid" id="findingsGrid"></div>
-</section>
-
-<!-- TRADE-OFF -->
-<section>
-  <h2>The Cost of Bounded Memory</h2>
-  <div class="tradeoff">
-    <h3>Bounded eviction trades unbounded memory growth for a small, measured client error rate.</h3>
-    <div class="tradeoff-grid">
-      <div class="tradeoff-side">
-        <div class="lbl">Naive baseline</div>
-        <div class="num" style="color:#dc2626">+112 MB</div>
-        <div class="desc">unbounded retention under aggressive swaps</div>
+  <!-- ══════════ HERO METRICS ══════════ -->
+  <section>
+    <h2>System State</h2>
+    <div class="hero-grid">
+      <div class="hero-card primary" id="card-current">
+        <div class="label">Current Version</div>
+        <div class="value mid" id="currentVersion">—</div>
+        <div id="currentStateBadge" class="state-badge CLOSED">UNKNOWN</div>
       </div>
-      <div class="tradeoff-arrow">→</div>
-      <div class="tradeoff-side">
-        <div class="lbl">Full protocol</div>
-        <div class="num" style="color:#059669">+4.6 MB</div>
-        <div class="desc">bounded · 0.21% client 503 rate under slow load</div>
+      <div class="hero-card" id="card-load">
+        <div class="label">Loads</div>
+        <div class="value" id="loadCount">0</div>
+        <div class="sublabel">total versions loaded</div>
+      </div>
+      <div class="hero-card" id="card-swap">
+        <div class="label">Swaps</div>
+        <div class="value" id="swapCount">0</div>
+        <div class="sublabel">hot-swap operations</div>
+      </div>
+      <div class="hero-card" id="card-evict">
+        <div class="label">Evictions</div>
+        <div class="value" id="evictCount">0</div>
+        <div class="sublabel" id="evictSub">clean closures</div>
+      </div>
+      <div class="hero-card" id="card-quar">
+        <div class="label">Quarantined</div>
+        <div class="value" id="quarCount" style="color:var(--purple);">0</div>
+        <div class="sublabel">safety fallbacks</div>
       </div>
     </div>
-    <div class="tradeoff-note">
-      Cost of bounded memory: <b>6 client-visible 503s per 2,865 requests</b> under a workload with 10% multi-second slow requests.
+  </section>
+
+  <!-- ══════════ STATE MACHINE + VERSIONS ══════════ -->
+  <div class="two-col">
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Version Lifecycle</div>
+        <div class="panel-badge" id="versionsCount">0 loaded</div>
+      </div>
+
+      <div class="state-machine" id="stateMachine">
+        <div class="sm-node" data-state="ACTIVE">ACTIVE</div>
+        <span class="sm-arrow">→</span>
+        <div class="sm-node" data-state="DRAINING">DRAINING</div>
+        <span class="sm-arrow">→</span>
+        <div class="sm-node" data-state="TERMINATING">TERMINATING</div>
+        <span class="sm-arrow">→</span>
+        <div class="sm-node" data-state="CLOSING">CLOSING</div>
+        <span class="sm-arrow">→</span>
+        <div class="sm-node" data-state="CLOSED">CLOSED</div>
+      </div>
+
+      <div style="margin-top:12px; font-size:10px; color:var(--muted); font-family:var(--mono);">
+        <div style="margin-bottom:4px;">↳ QUARANTINED (drain deadline exceeded)</div>
+        <div class="sm-node quarantined" style="display:inline-block; font-size:10px; padding:6px 10px;">QUARANTINED</div>
+      </div>
+
+      <table style="margin-top:18px;">
+        <thead>
+          <tr>
+            <th>Version</th>
+            <th>Instance</th>
+            <th>State</th>
+            <th style="text-align:right;">Active Reqs</th>
+          </tr>
+        </thead>
+        <tbody id="versionsBody">
+          <tr><td colspan="4" style="text-align:center; color:var(--muted); padding:20px;">loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Memory Timeline</div>
+        <div class="panel-badge" id="recStatus">not recording</div>
+      </div>
+      <div class="controls" style="margin-bottom:12px;">
+        <button id="recBtn" class="primary" onclick="toggleRecord()">▶ Start</button>
+        <button onclick="resetRecording()">Reset</button>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="memChart"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════════ HAZARD STORY ══════════ -->
+  <section>
+    <h2>Critical Finding — T1 Hazard</h2>
+    <div class="hazard-card">
+      <div class="hazard-head">
+        <div class="hazard-title">Force-closing a live OrtSession crashes the JVM</div>
+        <div class="hazard-tag fixed">✓ FIXED</div>
+      </div>
+      <div class="hazard-nums">
+        <div class="hazard-side">
+          <div class="lbl">Before · Close-During-Run</div>
+          <div class="num" style="color:var(--err);">100%</div>
+          <div class="desc">failure rate (1,400 trials, 99–100%)</div>
+        </div>
+        <div class="hazard-arrow">→</div>
+        <div class="hazard-side">
+          <div class="lbl">After · Terminate-Then-Close</div>
+          <div class="num" style="color:var(--ok);">0%</div>
+          <div class="desc">failure rate (200 trials, all delays)</div>
+        </div>
+      </div>
+      <div style="margin-top:14px; font-size:11px; color:var(--muted); font-family:var(--mono); text-align:center;">
+        Root cause: check-then-act race in <span style="color:var(--accent);">OrtSession.run()</span>
+        · no lock, no CAS, no active-run counter
+        · <span style="color:var(--ok);">RunOptions.setTerminate(true)</span> eliminates the race
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ ACTIVITY ══════════ -->
+  <div class="two-col">
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Recent Swaps</div>
+        <div class="panel-badge">last 10</div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>From</th><th>To</th><th>Time</th><th>Correlation</th></tr>
+        </thead>
+        <tbody id="swapsBody">
+          <tr><td colspan="4" style="text-align:center; color:var(--muted); padding:20px;">loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">Recent Loads</div>
+        <div class="panel-badge">last 10</div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Version</th><th>Loaded</th><th>Closed</th><th>State</th></tr>
+        </thead>
+        <tbody id="historyBody">
+          <tr><td colspan="4" style="text-align:center; color:var(--muted); padding:20px;">loading…</td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
-</section>
 
-<!-- VERSIONS -->
-<section>
-  <h2>Loaded Versions · Live State</h2>
-  <table>
-    <thead>
-      <tr>
-        <th>Version</th>
-        <th>Instance</th>
-        <th>Active requests</th>
-        <th>Marked for eviction</th>
-        <th>State</th>
-      </tr>
-    </thead>
-    <tbody id="versionsBody">
-      <tr><td colspan="5" style="color:var(--muted); text-align:center; padding: 20px;">—</td></tr>
-    </tbody>
-  </table>
-</section>
+  <!-- ══════════ CONTROLS ══════════ -->
+  <section>
+    <h2>Demo Controls</h2>
+    <div class="controls">
+      <button class="primary" onclick="runFullDemo()">▶ Run Full Demo</button>
+      <button onclick="runPinningDemo()">▶ Pinning Proof (T1c)</button>
+      <button onclick="doLoad('v1')">Load v1</button>
+      <button onclick="doLoad('v2')">Load v2</button>
+      <button onclick="doSwap('v1')">Swap → v1</button>
+      <button onclick="doSwap('v2')">Swap → v2</button>
+      <button onclick="doInfer(false)">Fast Infer</button>
+      <button class="danger" onclick="doInfer(true)">Slow Infer (5s)</button>
+    </div>
+  </section>
 
-<!-- CONTROLS -->
-<section>
-  <h2>Live Controls</h2>
-  <div class="controls">
-    <button class="primary" onclick="runFullDemo()">▶ Run Full Demo</button>
-    <button onclick="doLoad('v1')">Load v1</button>
-    <button onclick="doLoad('v2')">Load v2</button>
-    <button onclick="doSwap('v1')">Swap → v1</button>
-    <button onclick="doSwap('v2')">Swap → v2</button>
-    <button onclick="doInfer(false)">Fast infer</button>
-    <button onclick="doInfer(true)">Slow infer · 5s</button>
-    <button onclick="runPinningDemo()">▶ Isolated pinning (F04)</button>
-    <button onclick="runFastBurst()">▶ 8 workers · 10s</button>
-    <button class="danger" onclick="runAggressiveSwaps()">▶ 30 aggressive swaps</button>
-    <button class="ghost" onclick="forceGC()">Force GC</button>
-  </div>
-</section>
+  <!-- ══════════ LOG ══════════ -->
+  <section>
+    <h2>Event Log</h2>
+    <div class="log" id="log"></div>
+  </section>
 
-<!-- LOG -->
-<section>
-  <h2>Event Log</h2>
-  <div class="log" id="log"></div>
-</section>
-
-<footer>ZDT-HS · Stage 3 protocol validated · Spring Boot 4.0.8 · ONNX Runtime 1.19.2</footer>
+  <footer>
+    ZDT-HS · Reproduced Acumos hot-swap concept · T1 hazard characterized & fixed · <span id="footerTime"></span>
+  </footer>
 </div>
 
 <script>
-// ============================================================
-// Findings data — real measured numbers
-// ============================================================
-// Each finding has before/after metrics with optional bar visuals.
-// barPct: 0-100 representing relative magnitude.
-const FINDINGS = [
-  {
-    id: "F01", status: "fixed",
-    title: "Stale version swap",
-    headline: "Swap to an already-evicted version is cleanly rejected instead of corrupting state.",
-    bars: [
-      { label: "Before", value: "silent success → 500", pct: 100, cls: "err" },
-      { label: "After",  value: "clean rejection",      pct: 8,   cls: "ok"  }
-    ]
-  },
-  {
-    id: "F02", status: "fixed",
-    title: "Gauge binding reuse",
-    headline: "Per-instance UUID tag prevents Micrometer from reusing stale gauges across reloads.",
-    bars: [
-      { label: "Before", value: "stuck at 1.0 forever", pct: 100, cls: "err" },
-      { label: "After",  value: "0.0 · live per instance", pct: 4, cls: "ok"  }
-    ]
-  },
-  {
-    id: "F03", status: "baseline",
-    title: "Fast traffic is not a failure mode",
-    headline: "Pure concurrent fast load with periodic swaps is clean. The failure modes are tied to slow requests and swap cadence.",
-    bars: [
-      { label: "Reqs",  value: "662,024", pct: 100, cls: "accent" },
-      { label: "Errors", value: "0",       pct: 2,   cls: "ok"     }
-    ]
-  },
-  {
-    id: "F04", status: "bounded",
-    title: "Isolated pinning proof",
-    headline: "A slow request on a version defers its eviction. The timeout policy bounds this to T + one sweep.",
-    bars: [
-      { label: "Before", value: "10.0 s pin", pct: 100, cls: "err" },
-      { label: "After",  value: "2–3 s pin",  pct: 25,  cls: "ok"  }
-    ]
-  },
-  {
-    id: "F05", status: "bounded",
-    title: "Pinning under mixed load",
-    headline: "With 10% slow requests + concurrent swaps, eviction lag no longer accumulates indefinitely.",
-    bars: [
-      { label: "Before", value: "peak lag 5", pct: 100, cls: "warn" },
-      { label: "After",  value: "peak lag 4 · bounded", pct: 80, cls: "ok" }
-    ]
-  },
-  {
-    id: "F06", status: "fixed",
-    title: "Aggressive cadence retention",
-    headline: "Rapid swaps caused JVM retention of orphan versions via map + gauge references. Full GC recovered it — proving JVM-side, not native.",
-    bars: [
-      { label: "Grew",     value: "+112 MB", pct: 100, cls: "err" },
-      { label: "GC recv.", value: "−110 MB", pct: 98,  cls: "ok"  }
-    ]
-  },
-  {
-    id: "F07", status: "fixed",
-    title: "Cheap fixes eliminate retention",
-    headline: "After map cleanup, the same aggressive-swap workload no longer accumulates memory. No GC needed.",
-    bars: [
-      { label: "Naive",  value: "+112 MB", pct: 100, cls: "err" },
-      { label: "Fixed",  value: "+4.6 MB", pct: 4,   cls: "ok"  }
-    ]
-  },
-  {
-    id: "F08", status: "bounded",
-    title: "Cost of bounded eviction",
-    headline: "Bounded memory costs client-visible 503s under slow-request load. Quantified: 0.21% error rate.",
-    bars: [
-      { label: "Naive",  value: "unbounded memory", pct: 100, cls: "err" },
-      { label: "Fixed",  value: "0.21% 503 rate",   pct: 21,  cls: "ok"  }
-    ]
-  },
-  {
-    id: "F09", status: "fixed",
-    title: "No regression on fast path",
-    headline: "The full protocol does not degrade the easy workload. Throughput is marginally higher than naive.",
-    bars: [
-      { label: "Naive",  value: "3,041 req/s", pct: 89,  cls: "muted" },
-      { label: "Fixed",  value: "3,427 req/s", pct: 100, cls: "ok"    }
-    ]
-  }
-];
-
-// ============================================================
-// API + state
-// ============================================================
 const API = {
-  metrics: (name) => `/actuator/metrics/${name}`,
-  state:   () => `/api/dashboard/state`,
-  load:    (id, path) => `/admin/models/load?versionId=${id}&path=${path}`,
-  swap:    (id) => `/admin/models/swap?versionId=${id}`,
+  metrics: (n) => `/actuator/metrics/${n}`,
+  state: () => `/api/dashboard/state`,
+  history: () => `/admin/models/history`,
+  swaps: () => `/admin/models/swaps`,
   current: () => `/admin/models/current`,
-  infer:   () => `/infer`,
+  load: (id, path) => `/admin/models/load?versionId=${id}&path=${encodeURIComponent(path)}`,
+  swap: (id) => `/admin/models/swap?versionId=${id}`,
+  infer: () => `/infer`,
   inferSlow: (ms) => `/infer/slow?sleepMs=${ms}`
 };
 
-const MODEL_PATHS = {
-  v1: "src/main/resources/models/model-v1.onnx",
-  v2: "src/main/resources/models/model-v2.onnx"
+const PATHS = {
+  v1: "classpath:models/model-v1.onnx",
+  v2: "classpath:models/model-v2.onnx"
 };
 
-let lastCounters = { load: 0, swap: 0, evict: 0, forced: 0 };
+const state = {
+  lastCounters: { load: 0, swap: 0, evict: 0, quar: 0 },
+  startedAt: Date.now()
+};
 
-// ============================================================
-// Logging
-// ============================================================
+// ══════════════ logging ══════════════
 function log(msg, cls = "info") {
   const el = document.getElementById("log");
-  const row = document.createElement("div");
-  row.className = "row";
-  const t = new Date().toLocaleTimeString();
-  row.innerHTML = `<span class="t">${t}</span><span class="msg ${cls}">${escapeHtml(msg)}</span>`;
-  el.appendChild(row);
+  const line = document.createElement("div");
+  line.className = "line";
+  const ts = new Date().toLocaleTimeString([], {hour12: false});
+  line.innerHTML = `<span class="ts">${ts}</span><span class="msg ${cls}">${esc(msg)}</span>`;
+  el.appendChild(line);
   el.scrollTop = el.scrollHeight;
-  while (el.children.length > 400) el.removeChild(el.firstChild);
+  while (el.children.length > 500) el.removeChild(el.firstChild);
 }
-
-function escapeHtml(s) {
+function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 
-function pulse(cardId) {
-  const el = document.getElementById(cardId);
-  if (!el) return;
-  el.classList.add("pulse");
-  setTimeout(() => el.classList.remove("pulse"), 700);
-}
-
-// ============================================================
-// Findings render
-// ============================================================
-function renderFindings() {
-  const grid = document.getElementById("findingsGrid");
-  grid.innerHTML = FINDINGS.map(f => `
-    <div class="finding ${f.status}">
-      <div class="id">${f.id}</div>
-      <div>
-        <div class="title">${escapeHtml(f.title)}</div>
-        <div class="headline">${escapeHtml(f.headline)}</div>
-      </div>
-      <div class="ba-bars">
-        ${f.bars.map(b => `
-          <div class="ba-row">
-            <div class="ba-label">${escapeHtml(b.label)}</div>
-            <div class="ba-track">
-              <div class="ba-fill ${b.cls}" style="width:${Math.max(b.pct, 12)}%">
-                ${escapeHtml(b.value)}
-              </div>
-            </div>
-          </div>
-        `).join("")}
-      </div>
-    </div>
-  `).join("");
-}
-
-// ============================================================
-// Memory timeline chart
-// ============================================================
-let memChart = null;
-let recording = false;
-let recordTimer = null;
-const MAX_SAMPLES = 60;
+// ══════════════ chart ══════════════
+let chart = null, recording = false, recTimer = null;
+const MAX_POINTS = 90;
 
 function initChart() {
   const ctx = document.getElementById("memChart").getContext("2d");
-  memChart = new Chart(ctx, {
+  chart = new Chart(ctx, {
     type: "line",
     data: {
       labels: [],
       datasets: [
         {
-          label: "Working Set (MB)",
+          label: "Working Set",
           data: [],
-          borderColor: "#2563eb",
-          backgroundColor: "rgba(37,99,235,0.08)",
+          borderColor: "#4a9eff",
+          backgroundColor: "rgba(74, 158, 255, 0.08)",
           fill: true, tension: 0.35, pointRadius: 0, borderWidth: 2
         },
         {
-          label: "NMT (MB)",
+          label: "NMT Committed",
           data: [],
-          borderColor: "#dc2626",
-          backgroundColor: "rgba(220,38,38,0.05)",
+          borderColor: "#a855f7",
+          backgroundColor: "rgba(168, 85, 247, 0.05)",
           fill: false, tension: 0.35, pointRadius: 0, borderWidth: 2
         },
         {
-          label: "Heap (MB)",
+          label: "Heap Used",
           data: [],
-          borderColor: "#059669",
-          backgroundColor: "rgba(5,150,105,0.05)",
+          borderColor: "#10b981",
+          backgroundColor: "rgba(16, 185, 129, 0.05)",
           fill: false, tension: 0.35, pointRadius: 0, borderWidth: 2
         }
       ]
     },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
+      responsive: true, maintainAspectRatio: false,
       animation: { duration: 250 },
       interaction: { intersect: false, mode: "index" },
       plugins: {
-        legend: { display: false },
+        legend: {
+          display: true, position: "bottom",
+          labels: { color: "#8b95a9", font: { size: 10, family: "ui-monospace" }, boxWidth: 12, padding: 10 }
+        },
         tooltip: {
-          backgroundColor: "#0d1421",
-          titleColor: "#cbd5e1",
-          bodyColor: "#e2e8f0",
-          padding: 10,
-          borderColor: "#1e293b",
-          borderWidth: 1
+          backgroundColor: "#0a0e1a", titleColor: "#e4e9f2", bodyColor: "#a0aec0",
+          borderColor: "#253047", borderWidth: 1,
+          titleFont: { family: "ui-monospace", size: 11 },
+          bodyFont: { family: "ui-monospace", size: 11 },
+          padding: 10
         }
       },
       scales: {
-        x: {
-          grid: { display: false },
-          ticks: { color: "#94a3b8", font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }
-        },
-        y: {
-          grid: { color: "#eef2f8" },
-          ticks: { color: "#94a3b8", font: { size: 10 }, callback: v => v + " MB" },
-          beginAtZero: false
-        }
+        x: { grid: { display: false }, ticks: { color: "#8b95a9", font: { size: 9 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+        y: { grid: { color: "#1a2340" }, ticks: { color: "#8b95a9", font: { size: 9 }, callback: v => v + " MB" }, beginAtZero: false }
       }
     }
   });
@@ -625,267 +637,264 @@ function initChart() {
 
 async function recordSample() {
   try {
-    const r = await fetch(API.state());
+    const r = await fetch(API.state);
     if (!r.ok) return;
     const s = await r.json();
-
-    const now = new Date();
-    const label = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
-    const ws   = s.workingSetBytes > 0 ? s.workingSetBytes / 1048576 : null;
-    const nmt  = s.nmtCommittedBytes > 0 ? s.nmtCommittedBytes / 1048576 : null;
+    const ws = s.workingSetBytes > 0 ? s.workingSetBytes / 1048576 : null;
+    const nmt = s.nmtCommittedBytes > 0 ? s.nmtCommittedBytes / 1048576 : null;
     const heap = s.heapUsed > 0 ? s.heapUsed / 1048576 : null;
-
     if (ws === null && nmt === null && heap === null) return;
-
-    memChart.data.labels.push(label);
-    memChart.data.datasets[0].data.push(ws);
-    memChart.data.datasets[1].data.push(nmt);
-    memChart.data.datasets[2].data.push(heap);
-
-    // Rolling window
-    while (memChart.data.labels.length > MAX_SAMPLES) {
-      memChart.data.labels.shift();
-      memChart.data.datasets.forEach(ds => ds.data.shift());
+    const label = new Date().toLocaleTimeString([], {hour12: false});
+    chart.data.labels.push(label);
+    chart.data.datasets[0].data.push(ws);
+    chart.data.datasets[1].data.push(nmt);
+    chart.data.datasets[2].data.push(heap);
+    while (chart.data.labels.length > MAX_POINTS) {
+      chart.data.labels.shift();
+      chart.data.datasets.forEach(d => d.data.shift());
     }
-
-    memChart.update("none");
-  } catch (e) { /* silent */ }
+    chart.update("none");
+  } catch (e) {}
 }
 
 function toggleRecord() {
-  const btn = document.getElementById("rec-btn");
-  const status = document.getElementById("rec-status");
+  const btn = document.getElementById("recBtn");
+  const st = document.getElementById("recStatus");
   if (!recording) {
     recording = true;
-    btn.textContent = "■ Stop Recording";
+    btn.textContent = "■ Stop";
     btn.classList.remove("primary");
     btn.classList.add("danger");
-    status.textContent = "recording every 2 s";
+    st.textContent = "recording every 2s";
     recordSample();
-    recordTimer = setInterval(recordSample, 2000);
+    recTimer = setInterval(recordSample, 2000);
     log("memory timeline recording started", "ok");
   } else {
     recording = false;
-    btn.textContent = "▶ Start Recording";
+    btn.textContent = "▶ Start";
     btn.classList.add("primary");
     btn.classList.remove("danger");
-    status.textContent = "stopped";
-    clearInterval(recordTimer);
-    log("memory timeline recording stopped", "info");
+    st.textContent = "stopped";
+    clearInterval(recTimer);
+    log("memory timeline stopped", "info");
   }
 }
 
 function resetRecording() {
   if (recording) toggleRecord();
-  memChart.data.labels = [];
-  memChart.data.datasets.forEach(ds => ds.data = []);
-  memChart.update();
-  document.getElementById("rec-status").textContent = "reset";
-  log("memory timeline reset", "info");
+  chart.data.labels = [];
+  chart.data.datasets.forEach(d => d.data = []);
+  chart.update();
+  document.getElementById("recStatus").textContent = "reset";
 }
 
-// ============================================================
-// Live polling
-// ============================================================
-async function refreshState() {
-  try {
-    const r = await fetch(API.state());
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const s = await r.json();
+// ══════════════ flash ══════════════
+function flash(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove("flash");
+  void el.offsetWidth;
+  el.classList.add("flash");
+}
 
-    document.getElementById("dot").className = "dot up";
+// ══════════════ polling ══════════════
+async function refresh() {
+  try {
+    const [stateResp, histResp, swapsResp] = await Promise.all([
+      fetch(API.state),
+      fetch(API.history),
+      fetch(API.swaps)
+    ]);
+    if (!stateResp.ok) throw new Error("state " + stateResp.status);
+    const s = await stateResp.json();
+
+    // header
+    document.getElementById("statusDot").className = "pulse-dot up";
     document.getElementById("statusText").textContent = "live";
     document.getElementById("pidText").textContent = "pid " + s.pid;
+    const uptime = Math.floor((Date.now() - state.startedAt) / 1000);
+    document.getElementById("uptimeText").textContent = "session " + formatUptime(uptime);
 
+    // hero
     document.getElementById("currentVersion").textContent = s.currentVersion || "—";
+    const currentVersion = s.versions?.find(v => v.id === s.currentVersion);
+    const curState = currentVersion ? currentVersion.state : "CLOSED";
+    const badge = document.getElementById("currentStateBadge");
+    badge.textContent = curState;
+    badge.className = "state-badge " + curState;
 
-    const load   = s.counters?.load   ?? 0;
-    const swap   = s.counters?.swap   ?? 0;
-    const evict  = s.counters?.evict  ?? 0;
-    const forced = s.counters?.forced ?? 0;
+    const c = s.counters || {};
+    const load = c.load || 0, swap = c.swap || 0, evict = c.evict || 0, quar = c.quarantined || 0;
+    if (load !== state.lastCounters.load) { flash("card-load"); document.getElementById("loadCount").textContent = load; }
+    if (swap !== state.lastCounters.swap) { flash("card-swap"); document.getElementById("swapCount").textContent = swap; }
+    if (evict !== state.lastCounters.evict) { flash("card-evict"); document.getElementById("evictCount").textContent = evict; }
+    if (quar !== state.lastCounters.quar) { flash("card-quar"); document.getElementById("quarCount").textContent = quar; }
+    state.lastCounters = { load, swap, evict, quar };
 
-    if (load   !== lastCounters.load)   pulse("card-load");
-    if (swap   !== lastCounters.swap)   pulse("card-swap");
-    if (evict  !== lastCounters.evict)  pulse("card-evict");
-    if (forced !== lastCounters.forced) pulse("card-forced");
-
-    document.getElementById("loadCount").textContent   = load.toFixed(0);
-    document.getElementById("swapCount").textContent   = swap.toFixed(0);
-    document.getElementById("evictCount").textContent  = evict.toFixed(0);
-    document.getElementById("forcedCount").textContent = forced.toFixed(0);
-
-    lastCounters = { load, swap, evict, forced };
+    // state machine highlighting
+    document.querySelectorAll(".sm-node").forEach(n => {
+      n.classList.remove("active", "retiring", "quarantined");
+    });
+    const smNode = document.querySelector(`.sm-node[data-state="${curState}"]`);
+    if (smNode) {
+      if (curState === "ACTIVE") smNode.classList.add("active");
+      else if (curState === "QUARANTINED") smNode.classList.add("quarantined");
+      else smNode.classList.add("retiring");
+    }
 
     // versions table
-    const tbody = document.getElementById("versionsBody");
+    const vBody = document.getElementById("versionsBody");
     if (!s.versions || s.versions.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted); text-align:center; padding: 20px;">none loaded</td></tr>';
+      vBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted); padding:20px;">no versions loaded</td></tr>';
+      document.getElementById("versionsCount").textContent = "0 loaded";
     } else {
-      tbody.innerHTML = s.versions.map(v => {
-        const stateBadge = !v.alive
-          ? '<span class="badge pinned">pinned</span>'
-          : (v.activeRequests > 0
-              ? '<span class="badge marked">in use</span>'
-              : '<span class="badge alive">alive</span>');
-        const markedBadge = v.markedForEviction
-          ? '<span class="badge marked">yes</span>'
-          : '<span class="badge zero">no</span>';
+      document.getElementById("versionsCount").textContent = s.versions.length + " loaded";
+      vBody.innerHTML = s.versions.map(v => {
+        const stateCls = v.state || "ACTIVE";
         return `<tr>
-          <td class="mono">${escapeHtml(v.id)}</td>
-          <td class="mono dim">${escapeHtml(v.instance)}</td>
-          <td class="mono">${v.activeRequests}</td>
-          <td>${markedBadge}</td>
-          <td>${stateBadge}</td>
+          <td class="mono" style="font-weight:700;">${esc(v.id)}</td>
+          <td class="mono dim">${esc(v.instance)}</td>
+          <td><span class="state-badge ${stateCls}" style="margin:0; font-size:9px;">${stateCls}</span></td>
+          <td class="mono" style="text-align:right;">${v.activeRequests || 0}</td>
         </tr>`;
       }).join("");
     }
+
+    // history
+    if (histResp.ok) {
+      const hist = await histResp.json();
+      const hBody = document.getElementById("historyBody");
+      const recent = hist.slice(0, 10);
+      if (recent.length === 0) {
+        hBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted); padding:20px;">no history</td></tr>';
+      } else {
+        hBody.innerHTML = recent.map(h => {
+          const stateCls = h.finalState || "ACTIVE";
+          return `<tr>
+            <td class="mono" style="font-weight:700;">${esc(h.versionId)}</td>
+            <td class="mono dim">${formatTime(h.loadedAt)}</td>
+            <td class="mono dim">${h.closedAt ? formatTime(h.closedAt) : '—'}</td>
+            <td><span class="state-badge ${stateCls}" style="margin:0; font-size:9px;">${stateCls}</span></td>
+          </tr>`;
+        }).join("");
+      }
+    }
+
+    // swaps
+    if (swapsResp.ok) {
+      const swaps = await swapsResp.json();
+      const sBody = document.getElementById("swapsBody");
+      const recent = swaps.slice(0, 10);
+      if (recent.length === 0) {
+        sBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted); padding:20px;">no swaps</td></tr>';
+      } else {
+        sBody.innerHTML = recent.map(sw => `
+          <tr>
+            <td class="mono dim">${esc(sw.from || '—')}</td>
+            <td class="mono" style="color:var(--accent); font-weight:700;">${esc(sw.to)}</td>
+            <td class="mono dim">${formatTime(sw.at)}</td>
+            <td class="mono dim">${esc(sw.correlationId || '—')}</td>
+          </tr>
+        `).join("");
+      }
+    }
+
+    document.getElementById("footerTime").textContent = new Date().toLocaleString();
   } catch (e) {
-    document.getElementById("dot").className = "dot down";
+    document.getElementById("statusDot").className = "pulse-dot down";
     document.getElementById("statusText").textContent = "offline";
   }
 }
 
-// ============================================================
-// Actions
-// ============================================================
+function formatTime(iso) {
+  if (!iso) return "—";
+  try {
+    const d = new Date(iso);
+    return d.toLocaleTimeString([], {hour12: false});
+  } catch { return iso; }
+}
+
+function formatUptime(sec) {
+  if (sec < 60) return sec + "s";
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m + "m " + s + "s";
+}
+
+// ══════════════ actions ══════════════
 async function post(url) {
   log("POST " + url);
   try {
-    const r = await fetch(url, { method: "POST" });
+    const r = await fetch(url, {method: "POST"});
     const text = await r.text();
-    if (r.ok) { log("  → " + text, "ok"); return { ok: true, body: text }; }
-    else      { log("  → HTTP " + r.status + " · " + text, "err"); return { ok: false }; }
+    if (r.ok) { log("  → " + text, "ok"); return true; }
+    else { log("  → HTTP " + r.status, "err"); return false; }
   } catch (e) {
-    log("  → error: " + e.message, "err");
-    return { ok: false };
-  } finally {
-    refreshState();
-  }
+    log("  → " + e.message, "err");
+    return false;
+  } finally { refresh(); }
 }
 
-async function doLoad(id)  { await post(API.load(id, MODEL_PATHS[id])); }
-async function doSwap(id)  { await post(API.swap(id)); }
+async function doLoad(id) { await post(API.load(id, PATHS[id])); }
+async function doSwap(id) { await post(API.swap(id)); }
 
 async function doInfer(slow) {
   const url = slow ? API.inferSlow(5000) : API.infer();
-  const body = JSON.stringify({ data: new Array(784).fill(0), shape: [1,1,28,28] });
+  const body = JSON.stringify({data: new Array(784).fill(0), shape: [1,1,28,28]});
+  log((slow ? "SLOW " : "FAST ") + "POST " + url);
   const t0 = performance.now();
-  log(`${slow ? "SLOW" : "FAST"} POST ${url}`);
   try {
-    const r = await fetch(url, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body
-    });
+    const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body});
     const ms = Math.round(performance.now() - t0);
-    if (r.ok) log(`  → ok in ${ms} ms`, "ok");
-    else      log(`  → HTTP ${r.status} in ${ms} ms · ${await r.text()}`, "err");
-  } catch (e) {
-    log("  → error: " + e.message, "err");
-  } finally { refreshState(); }
+    if (r.ok) log("  → ok in " + ms + " ms", "ok");
+    else log("  → HTTP " + r.status + " in " + ms + " ms", "err");
+  } catch (e) { log("  → " + e.message, "err"); }
+  refresh();
 }
 
 async function runPinningDemo() {
-  log("▶ Demo F04 — isolated pinning proof");
-  await doLoad("v1"); await doSwap("v1"); await doLoad("v2");
-  log("  v1 current · v2 loaded · firing 10 s slow request", "info");
-
-  const body = JSON.stringify({ data: new Array(784).fill(0), shape: [1,1,28,28] });
+  log("▶ Pinning Proof (T1c) — 8-second slow request + swap mid-flight", "info");
+  await doLoad("v1");
+  await doSwap("v1");
+  await doLoad("v2");
+  log("  firing 8s slow request against v1…", "info");
+  const body = JSON.stringify({data: new Array(784).fill(0), shape: [1,1,28,28]});
   const t0 = performance.now();
-  const slowP = fetch(API.inferSlow(10000), {
-    method: "POST", headers: {"Content-Type":"application/json"}, body
-  }).then(async r => {
-    const ms = Math.round(performance.now() - t0);
-    if (r.ok) return { ok: true, ms };
-    return { ok: false, ms, status: r.status };
-  });
-
+  const slowP = fetch(API.inferSlow(8000), {method: "POST", headers: {"Content-Type": "application/json"}, body})
+    .then(async r => {
+      const ms = Math.round(performance.now() - t0);
+      if (r.ok) return {ok: true, ms};
+      return {ok: false, ms, status: r.status};
+    });
   await sleep(1000);
-  log("  T=1 s · swapping to v2 mid-flight", "info");
-  await doSwap("v2");
-
-  await sleep(2500);
-  log("  T≈3.5 s · watchdog should have force-evicted v1", "warn");
-
+  log("  T=1s · swapping to v2 mid-flight", "warn");
+  const swapStart = performance.now();
+  await post(API.swap("v2"));
+  const swapMs = Math.round(performance.now() - swapStart);
+  log("  swap completed in " + swapMs + " ms", "ok");
   const result = await slowP;
-  if (result.ok) log(`  slow request: OK in ${result.ms} ms — NOT expected`, "err");
-  else           log(`  slow request: HTTP ${result.status} after ${result.ms} ms — pinning bounded`, "ok");
-  await refreshState();
-}
-
-async function runFastBurst() {
-  log("▶ 8 workers × 10 s fast load");
-  const body = JSON.stringify({ data: new Array(784).fill(0), shape: [1,1,28,28] });
-  const workers = 8, end = Date.now() + 10000;
-  let ok = 0, err = 0;
-  const p = Array.from({ length: workers }, async () => {
-    while (Date.now() < end) {
-      try {
-        const r = await fetch(API.infer(), {
-          method: "POST", headers: {"Content-Type":"application/json"}, body
-        });
-        if (r.ok) ok++; else err++;
-      } catch { err++; }
-    }
-  });
-  await Promise.all(p);
-  log(`  complete: ${ok} ok · ${err} err`, err ? "warn" : "ok");
-  await refreshState();
-}
-
-async function runAggressiveSwaps() {
-  log("▶ 30 aggressive swaps (300 ms interval)");
-  let cur = (await (await fetch(API.current())).text()).trim();
-  for (let i = 0; i < 30; i++) {
-    const next = cur === "v1" ? "v2" : "v1";
-    try { await fetch(API.load(next, MODEL_PATHS[next]), { method: "POST" }); } catch {}
-    const r = await fetch(API.swap(next), { method: "POST" });
-    if (r.ok) cur = next;
-    await sleep(300);
-  }
-  log("  30 swaps complete", "ok");
-  await refreshState();
+  if (result.ok) log("  ✗ slow request completed normally (" + result.ms + " ms) — NOT expected", "err");
+  else log("  ✓ slow request aborted in " + result.ms + " ms with HTTP " + result.status, "ok");
+  refresh();
 }
 
 async function runFullDemo() {
-  log("══════════ FULL DEMO START ══════════", "info");
+  log("════════ FULL DEMO START ════════", "info");
   if (!recording) toggleRecord();
-
-  log("Stage 1: reset state", "info");
-  await doLoad("v1"); await doSwap("v1");
-  await sleep(3000);
-
-  log("Stage 2: baseline fast traffic (F03, F09)", "info");
-  await runFastBurst();
-
-  log("Stage 3: aggressive swaps — retention test (F06, F07)", "info");
-  await runAggressiveSwaps();
-  await sleep(3000);
-
-  log("Stage 4: isolated pinning proof (F04)", "info");
   await runPinningDemo();
-
-  log("══════════ FULL DEMO COMPLETE ══════════", "ok");
-}
-
-async function forceGC() {
-  log("▶ Force GC — run in PowerShell: jcmd <PID> GC.run, then click 'Refresh'", "warn");
-  await refreshState();
+  log("  recording memory for 6 seconds to show stability…", "info");
+  await sleep(6000);
+  log("════════ FULL DEMO COMPLETE ════════", "ok");
 }
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-// ============================================================
-// Bootstrap
-// ============================================================
-renderFindings();
+// ══════════════ bootstrap ══════════════
 initChart();
-log("dashboard started", "info");
-refreshState();
-setInterval(refreshState, 3000);
-
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshState();
-});
+log("dashboard connected", "ok");
+refresh();
+setInterval(refresh, 3000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 </script>
 </body>
 </html>
