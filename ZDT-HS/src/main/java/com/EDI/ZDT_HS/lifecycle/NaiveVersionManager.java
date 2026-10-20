@@ -1,25 +1,24 @@
 package com.EDI.ZDT_HS.lifecycle;
 
+import ai.onnxruntime.OrtEnvironment;
+import ai.onnxruntime.OrtException;
+import ai.onnxruntime.OrtSession;
+import com.EDI.ZDT_HS.config.ZdtConfig;
+import com.EDI.ZDT_HS.service.ModelHistoryService;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
-
-import com.EDI.ZDT_HS.config.ZdtConfig;
-
-import ai.onnxruntime.OrtEnvironment;
-import ai.onnxruntime.OrtException;
-import ai.onnxruntime.OrtSession;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
 
 @Component
 public class NaiveVersionManager {
@@ -32,6 +31,7 @@ public class NaiveVersionManager {
 
     private final ZdtConfig config;
     private final MeterRegistry registry;
+    private final ModelHistoryService history;
     private final Counter loadCounter;
     private final Counter swapCounter;
 
@@ -42,9 +42,11 @@ public class NaiveVersionManager {
                 return t;
             });
 
-    public NaiveVersionManager(ZdtConfig config, MeterRegistry registry) {
+    public NaiveVersionManager(ZdtConfig config, MeterRegistry registry,
+                               ModelHistoryService history) {
         this.config = config;
         this.registry = registry;
+        this.history = history;
         this.loadCounter = Counter.builder("model.load.count")
                 .description("Number of model versions loaded")
                 .register(registry);
@@ -55,6 +57,10 @@ public class NaiveVersionManager {
 
     @PostConstruct
     void startWatchdog() {
+        int abandoned = history.markAbandonedOnStartup();
+        if (abandoned > 0) {
+            log.warn("History cleanup: {} abandoned entries marked", abandoned);
+        }
         long interval = config.getModel().getWatchdogIntervalMs();
         watchdog.scheduleAtFixedRate(this::sweep, interval, interval, TimeUnit.MILLISECONDS);
         log.info("Watchdog started (interval={}ms, drainDeadline={}ms)",
@@ -72,7 +78,6 @@ public class NaiveVersionManager {
                 log.warn("Error draining {}: {}", v.getVersionId(), e.getMessage());
             }
         }
-        // Wait for refcounts to hit 0
         long deadline = System.currentTimeMillis() + config.getModel().getDrainDeadlineMs();
         while (System.currentTimeMillis() < deadline) {
             boolean allDrained = versions.values().stream()
@@ -113,7 +118,16 @@ public class NaiveVersionManager {
         ModelVersion version;
         try {
             version = new ModelVersion(versionId, session, env, registry,
-                    v -> versions.remove(versionId, v));
+                    v -> {
+                        versions.remove(versionId, v);
+                        try {
+                            history.recordClose(v.getVersionId(), v.getInstanceId(),
+                                    v.getState().name());
+                        } catch (Exception e) {
+                            log.warn("Failed to record close of {}: {}",
+                                    v.getVersionId(), e.getMessage());
+                        }
+                    });
         } catch (OrtException e) {
             try { session.close(); } catch (Exception ignored) {}
             throw e;
@@ -121,6 +135,11 @@ public class NaiveVersionManager {
 
         versions.put(versionId, version);
         loadCounter.increment();
+        try {
+            history.recordLoad(versionId, version.getInstanceId(), modelPath);
+        } catch (Exception e) {
+            log.warn("Failed to record load of {}: {}", versionId, e.getMessage());
+        }
         log.info("Loaded model version: {} from {}", versionId, modelPath);
     }
 
@@ -136,6 +155,11 @@ public class NaiveVersionManager {
         String previousId = currentVersionId.getAndSet(versionId);
         swapCounter.increment();
         log.info("Swapped current version: {} -> {}", previousId, versionId);
+        try {
+            history.recordSwap(previousId, versionId);
+        } catch (Exception e) {
+            log.warn("Failed to record swap: {}", e.getMessage());
+        }
         if (previousId != null && !previousId.equals(versionId)) {
             ModelVersion previous = versions.get(previousId);
             if (previous != null) {
