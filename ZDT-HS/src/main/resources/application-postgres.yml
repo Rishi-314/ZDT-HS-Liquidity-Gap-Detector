@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/zdths}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USER:zdths}
+    password: ${DB_PASSWORD:zdths}
+  jpa:
+    hibernate:
+      ddl-auto: update
