@@ -285,6 +285,22 @@
     </div>
   </div>
 
+  <!-- RECENTLY CLOSED (Fix 3) -->
+  <div class="panel" style="margin-bottom: 20px;">
+    <div class="panel-head">
+      <div class="panel-title">Recently Closed Versions</div>
+      <div class="panel-badge">last 8</div>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Version</th><th>Loaded</th><th>Closed</th><th>Final State</th></tr>
+      </thead>
+      <tbody id="recentClosedBody">
+        <tr><td colspan="4" style="text-align:center; color:var(--muted); padding:16px;">none yet</td></tr>
+      </tbody>
+    </table>
+  </div>
+
   <!-- HAZARD -->
   <div class="hazard-card">
     <div class="hazard-head">
@@ -522,6 +538,32 @@ async function refresh() {
       }).join("");
     }
 
+    // Recently closed versions (Fix 3)
+    try {
+      const histResp = await fetch("/admin/models/history");
+      if (histResp.ok) {
+        const hist = await histResp.json();
+        const values = hist.value || hist;
+        const closed = values
+          .filter(h => h.closedAt && h.finalState)
+          .slice(0, 8);
+        const body = document.getElementById("recentClosedBody");
+        if (closed.length === 0) {
+          body.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted); padding:16px;">none yet</td></tr>';
+        } else {
+          body.innerHTML = closed.map(h => {
+            const stateCls = h.finalState || "CLOSED";
+            return `<tr>
+              <td class="mono" style="font-weight:700;">${esc(h.versionId)}</td>
+              <td class="mono dim">${formatTime(h.loadedAt)}</td>
+              <td class="mono dim">${formatTime(h.closedAt)}</td>
+              <td><span class="state-badge ${stateCls}" style="margin:0; font-size:9px;">${stateCls}</span></td>
+            </tr>`;
+          }).join("");
+        }
+      }
+    } catch (e) {}
+
     // Memory every 5 ticks (15s)
     if (recording && tickCount % 5 === 0 && s.workingSetBytes > 0) {
       const ws = s.workingSetBytes / 1048576;
@@ -559,6 +601,13 @@ function renderTicker(recent) {
 function formatUptime(sec) {
   if (sec < 60) return sec + "s";
   return Math.floor(sec / 60) + "m " + (sec % 60) + "s";
+}
+
+function formatTime(val) {
+  if (val == null) return "—";
+  const d = typeof val === "number" ? new Date(val) : new Date(val);
+  if (isNaN(d.getTime())) return String(val);
+  return d.toLocaleTimeString([], {hour12: false});
 }
 
 // ---------- actions ----------
@@ -607,7 +656,8 @@ function toggleAutoSwap() {
   } else {
     state.autoSwap.on = true;
     state.autoSwap.timer = setInterval(async () => {
-      const cur = await fetch(API.state).then(r => r.json()).then(s => s.currentVersion).catch(() => "v1");
+      // Fix 1: API.state is a function — must be invoked
+      const cur = await fetch(API.state()).then(r => r.json()).then(s => s.currentVersion).catch(() => "v1");
       const next = cur === "v1" ? "v2" : "v1";
       await post(API.load(next));
       await post(API.swap(next));
@@ -649,6 +699,13 @@ function toggleChaos() {
     log("  → auto-swap ON", "chaos");
   }, 1500));
 
+  // Fix 2b: pause auto-modes before firing pinning proof
+  state.chaos.timers.push(setTimeout(async () => {
+    if (state.autoLoad.on) toggleAutoLoad();
+    if (state.autoSwap.on) toggleAutoSwap();
+    log("  → pausing auto-modes for pinning proof", "chaos");
+  }, 3000));
+
   // Fire a slow request + mid-flight swap
   state.chaos.timers.push(setTimeout(async () => {
     log("  → firing 8s slow request + mid-flight swap", "chaos");
@@ -661,6 +718,13 @@ function toggleChaos() {
         else log(`  ✓ slow request aborted in ${ms} ms with HTTP ${r.status}`, "ok");
       }).catch(e => log("  ✗ " + e.message, "err"));
   }, 4000));
+
+  // Fix 2b: resume auto-modes after pinning proof window
+  state.chaos.timers.push(setTimeout(() => {
+    if (!state.autoLoad.on) toggleAutoLoad();
+    if (!state.autoSwap.on) toggleAutoSwap();
+    log("  → auto-modes resumed", "chaos");
+  }, 12000));
 
   // Stop after 25s
   state.chaos.timers.push(setTimeout(() => {
@@ -675,6 +739,13 @@ function toggleChaos() {
 // ---------- pinning proof ----------
 async function runPinningDemo() {
   log("⚡ Pinning proof — 8s slow request + mid-flight swap", "info");
+  // Fix 2a: pause auto-modes so they can't race the pinning proof
+  const wasAutoSwap = state.autoSwap.on;
+  const wasAutoLoad = state.autoLoad.on;
+  if (wasAutoSwap) toggleAutoSwap();
+  if (wasAutoLoad) toggleAutoLoad();
+  await sleep(300);
+
   await post(API.load("v1")); await post(API.swap("v1")); await post(API.load("v2"));
   log("  firing slow request…", "info");
   const body = JSON.stringify({data: new Array(784).fill(0), shape: [1,1,28,28]});
@@ -692,6 +763,10 @@ async function runPinningDemo() {
   if (result.ok) log(`  ✗ completed normally in ${result.ms} ms`, "err");
   else log(`  ✓ aborted in ${result.ms} ms · HTTP ${result.status}`, "ok");
   refresh();
+  // Fix 2a: resume auto-modes if they were on
+  await sleep(500);
+  if (wasAutoSwap) toggleAutoSwap();
+  if (wasAutoLoad) toggleAutoLoad();
 }
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
