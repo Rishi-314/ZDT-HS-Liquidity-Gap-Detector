@@ -1,0 +1,336 @@
+package com.EDI.ZDT_HS.governance;
+
+import ai.onnxruntime.NodeInfo;
+import ai.onnxruntime.TensorInfo;
+import com.EDI.ZDT_HS.config.ZdtConfig;
+import com.EDI.ZDT_HS.domain.GovernanceStatus;
+import com.EDI.ZDT_HS.domain.GovernedVersionEntity;
+import com.EDI.ZDT_HS.lifecycle.ModelVersion;
+import com.EDI.ZDT_HS.lifecycle.NaiveVersionManager;
+import com.EDI.ZDT_HS.repository.GovernedVersionRepository;
+import tools.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+@Service
+public class GovernanceService {
+
+    private static final Logger log = LoggerFactory.getLogger(GovernanceService.class);
+
+    private final GovernedVersionRepository repo;
+    private final AuditWriter audit;
+    private final NaiveVersionManager versionManager;
+    private final ZdtConfig config;
+    private final ObjectMapper mapper;
+
+    public GovernanceService(
+            GovernedVersionRepository repo,
+            AuditWriter audit,
+            NaiveVersionManager versionManager,
+            ZdtConfig config,
+            ObjectMapper mapper) {
+        this.repo = repo;
+        this.audit = audit;
+        this.versionManager = versionManager;
+        this.config = config;
+        this.mapper = mapper;
+    }
+
+    @Transactional
+    public GovernedVersionEntity register(
+            String versionId, String path, String actor, String reason) throws Exception {
+        if (versionId == null || versionId.trim().isEmpty()) {
+            throw new IllegalArgumentException("versionId cannot be empty");
+        }
+        if (path == null || path.trim().isEmpty()) {
+            throw new IllegalArgumentException("path cannot be empty");
+        }
+        if (actor == null || actor.trim().isEmpty()) {
+            throw new IllegalArgumentException("actor cannot be empty");
+        }
+
+        Path filePath = Paths.get(path);
+        if (!Files.exists(filePath) || Files.isDirectory(filePath)) {
+            throw new IllegalArgumentException("Model file does not exist at path: " + path);
+        }
+
+        if (repo.existsById(versionId)) {
+            throw new IllegalStateException("Version already registered: " + versionId);
+        }
+
+        // Load new version through existing version manager as standby (not activated)
+        versionManager.loadVersion(versionId, path);
+
+        String sha256 = null;
+        try {
+            sha256 = computeFileSha256(filePath);
+        } catch (Exception e) {
+            log.warn("Could not compute SHA-256 for {}: {}", path, e.getMessage());
+        }
+
+        String inputShape = null;
+        String outputShape = null;
+        for (ModelVersion mv : versionManager.getLoadedVersions()) {
+            if (mv.getVersionId().equals(versionId)) {
+                try {
+                    inputShape = extractShape(mv.getSession().getInputInfo());
+                    outputShape = extractShape(mv.getSession().getOutputInfo());
+                } catch (Exception ignored) {}
+                break;
+            }
+        }
+
+        GovernedVersionEntity entity = new GovernedVersionEntity();
+        entity.setVersionId(versionId);
+        entity.setStatus(GovernanceStatus.REGISTERED);
+        entity.setSha256(sha256);
+        entity.setSourcePath(path);
+        entity.setInputShape(inputShape);
+        entity.setOutputShape(outputShape);
+        entity.setRegisteredBy(actor);
+        entity.setRegisteredAt(Instant.now());
+        entity.setChangeReason(reason);
+
+        try {
+            GovernedVersionEntity saved = repo.saveAndFlush(entity);
+            audit.append("MODEL_REGISTERED", versionId, actor, Map.of(
+                "sourcePath", path,
+                "reason", reason != null ? reason : ""
+            ));
+            return saved;
+        } catch (Exception ex) {
+            // Evict standby model if database save or audit append fails
+            for (ModelVersion mv : versionManager.getLoadedVersions()) {
+                if (mv.getVersionId().equals(versionId)) {
+                    try { mv.markForEviction(); } catch (Exception ignored) {}
+                    break;
+                }
+            }
+            throw ex;
+        }
+    }
+
+    @Transactional
+    public GovernedVersionEntity validate(String versionId, String actor) {
+        if (actor == null || actor.trim().isEmpty()) {
+            throw new IllegalArgumentException("actor cannot be empty");
+        }
+        GovernedVersionEntity entity = repo.findById(versionId)
+                .orElseThrow(() -> new VersionNotFoundException(versionId));
+
+        if (entity.getStatus() == GovernanceStatus.VALIDATION_FAILED) {
+            transition(entity, GovernanceStatus.REGISTERED, actor);
+        }
+
+        boolean modelActiveAndLoaded = versionManager.getLoadedVersions().stream()
+                .anyMatch(mv -> mv.getVersionId().equals(versionId) && mv.isActive());
+
+        if (!modelActiveAndLoaded) {
+            transition(entity, GovernanceStatus.VALIDATION_FAILED, actor);
+            entity.setValidationStatus("FAILED");
+            entity.setValidationReport("{\"status\":\"FAILED\",\"reason\":\"Model not loaded in runtime\"}");
+            repo.saveAndFlush(entity);
+            audit.append("MODEL_VALIDATION_FAILED", versionId, actor,
+                Map.of("reason", "Model not loaded in runtime"));
+            return entity;
+        }
+
+        transition(entity, GovernanceStatus.VALIDATED, actor);
+        entity.setValidationStatus("PASSED");
+
+        Map<String, Object> report = new TreeMap<>();
+        report.put("status", "PASSED");
+        report.put("versionId", versionId);
+        report.put("sourcePath", entity.getSourcePath());
+        report.put("validatedBy", actor);
+        report.put("validatedAt", Instant.now().toString());
+        if (entity.getSha256() != null) report.put("sha256", entity.getSha256());
+        if (entity.getInputShape() != null) report.put("inputShape", entity.getInputShape());
+        if (entity.getOutputShape() != null) report.put("outputShape", entity.getOutputShape());
+
+        try {
+            entity.setValidationReport(mapper.writeValueAsString(report));
+        } catch (Exception e) {
+            entity.setValidationReport("{\"status\":\"PASSED\"}");
+        }
+
+        GovernedVersionEntity saved = repo.saveAndFlush(entity);
+        audit.append("MODEL_VALIDATED", versionId, actor, Map.of("status", "PASSED"));
+        return saved;
+    }
+
+    @Transactional
+    public GovernedVersionEntity approve(String versionId, String actor, String comment) {
+        if (actor == null || actor.trim().isEmpty()) {
+            throw new IllegalArgumentException("actor cannot be empty");
+        }
+        GovernedVersionEntity entity = repo.findById(versionId)
+                .orElseThrow(() -> new VersionNotFoundException(versionId));
+
+        if (entity.getRegisteredBy() != null && entity.getRegisteredBy().trim().equalsIgnoreCase(actor.trim())) {
+            throw new IllegalStateException("Self-approval is forbidden: registrant ("
+                    + entity.getRegisteredBy() + ") and approver (" + actor + ") cannot be the same");
+        }
+
+        transition(entity, GovernanceStatus.APPROVED, actor);
+        entity.setApprovedBy(actor);
+        entity.setApprovedAt(Instant.now());
+        entity.setApprovalComment(comment != null ? comment : "");
+
+        GovernedVersionEntity saved = repo.saveAndFlush(entity);
+        audit.append("MODEL_APPROVED", versionId, actor,
+            Map.of("comment", comment != null ? comment : ""));
+        return saved;
+    }
+
+    @Transactional
+    public GovernedVersionEntity reject(String versionId, String actor, String reason) {
+        if (actor == null || actor.trim().isEmpty()) {
+            throw new IllegalArgumentException("actor cannot be empty");
+        }
+        if (reason == null || reason.trim().isEmpty()) {
+            throw new IllegalArgumentException("Rejection reason cannot be empty");
+        }
+        GovernedVersionEntity entity = repo.findById(versionId)
+                .orElseThrow(() -> new VersionNotFoundException(versionId));
+
+        transition(entity, GovernanceStatus.REJECTED, actor);
+        entity.setRejectedBy(actor);
+        entity.setRejectionReason(reason);
+
+        GovernedVersionEntity saved = repo.saveAndFlush(entity);
+        audit.append("MODEL_REJECTED", versionId, actor, Map.of("reason", reason));
+        return saved;
+    }
+
+    public GovernedVersionEntity get(String versionId) {
+        return repo.findById(versionId)
+                .orElseThrow(() -> new VersionNotFoundException(versionId));
+    }
+
+    public List<GovernedVersionEntity> list() {
+        return repo.findAllByOrderByRegisteredAtDesc();
+    }
+
+    @Transactional
+    public void bootstrapLoadedVersions() {
+        // Bootstrap configured models
+        if (config.getModels() != null) {
+            for (Map.Entry<String, ZdtConfig.ModelSpec> entry : config.getModels().entrySet()) {
+                String id = entry.getKey();
+                String path = entry.getValue().getPath();
+                bootstrapSingle(id, path);
+            }
+        }
+        // Bootstrap any other loaded version in versionManager
+        for (ModelVersion mv : versionManager.getLoadedVersions()) {
+            String id = mv.getVersionId();
+            bootstrapSingle(id, null);
+        }
+    }
+
+    private void bootstrapSingle(String versionId, String sourcePath) {
+        if (repo.existsById(versionId)) {
+            return;
+        }
+
+        GovernedVersionEntity entity = new GovernedVersionEntity();
+        entity.setVersionId(versionId);
+        entity.setStatus(GovernanceStatus.APPROVED);
+        entity.setSourcePath(sourcePath);
+        entity.setRegisteredBy("system:bootstrap");
+        entity.setRegisteredAt(Instant.now());
+        entity.setChangeReason("Bootstrap pre-existing model");
+        entity.setValidationStatus("PASSED");
+        entity.setValidationReport("{\"status\":\"PASSED\",\"reason\":\"bootstrap\"}");
+        entity.setApprovedBy("system:bootstrap");
+        entity.setApprovedAt(Instant.now());
+        entity.setApprovalComment("Pre-existing loaded version auto-approved");
+
+        if (sourcePath != null) {
+            try {
+                Path p = Paths.get(sourcePath);
+                if (Files.exists(p)) {
+                    entity.setSha256(computeFileSha256(p));
+                }
+            } catch (Exception ignored) {}
+        }
+
+        for (ModelVersion mv : versionManager.getLoadedVersions()) {
+            if (mv.getVersionId().equals(versionId)) {
+                try {
+                    entity.setInputShape(extractShape(mv.getSession().getInputInfo()));
+                    entity.setOutputShape(extractShape(mv.getSession().getOutputInfo()));
+                } catch (Exception ignored) {}
+                break;
+            }
+        }
+
+        repo.saveAndFlush(entity);
+        audit.append("MODEL_BOOTSTRAPPED", versionId, "system:bootstrap", Map.of(
+            "status", "APPROVED",
+            "path", sourcePath != null ? sourcePath : ""
+        ));
+        log.info("Bootstrapped model version {} as APPROVED", versionId);
+    }
+
+    private void transition(
+            GovernedVersionEntity entity,
+            GovernanceStatus target,
+            String actor) {
+        GovernanceStatus current = entity.getStatus();
+
+        if (!GovernanceTransitions.isLegal(current, target)) {
+            throw new IllegalStateException(
+                "Illegal governance transition: " + current + " -> " + target);
+        }
+
+        entity.setStatus(target);
+    }
+
+    private String extractShape(Map<String, NodeInfo> infoMap) {
+        if (infoMap == null || infoMap.isEmpty()) return null;
+        StringBuilder sb = new StringBuilder();
+        for (var entry : infoMap.entrySet()) {
+            if (sb.length() > 0) sb.append("; ");
+            sb.append(entry.getKey()).append(": ");
+            if (entry.getValue().getInfo() instanceof TensorInfo ti) {
+                sb.append(Arrays.toString(ti.getShape()));
+            } else {
+                sb.append(entry.getValue().getInfo().toString());
+            }
+        }
+        String s = sb.toString();
+        return s.length() > 120 ? s.substring(0, 120) : s;
+    }
+
+    private String computeFileSha256(Path file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream is = Files.newInputStream(file)) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = is.read(buffer)) != -1) {
+                digest.update(buffer, 0, read);
+            }
+        }
+        byte[] hashBytes = digest.digest();
+        StringBuilder sb = new StringBuilder(64);
+        for (byte b : hashBytes) {
+            sb.append(String.format("%02x", b & 0xff));
+        }
+        return sb.toString();
+    }
+}
