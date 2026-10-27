@@ -4,6 +4,7 @@ import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
 import com.EDI.ZDT_HS.config.ZdtConfig;
+import com.EDI.ZDT_HS.governance.GovernanceGate;
 import com.EDI.ZDT_HS.service.ModelHistoryService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -33,6 +34,7 @@ public class NaiveVersionManager {
     private final ZdtConfig config;
     private final MeterRegistry registry;
     private final ModelHistoryService history;
+    private final GovernanceGate governanceGate;
     private final Counter loadCounter;
     private final Counter swapCounter;
 
@@ -51,10 +53,11 @@ public class NaiveVersionManager {
             });
 
     public NaiveVersionManager(ZdtConfig config, MeterRegistry registry,
-                               ModelHistoryService history) {
+                               ModelHistoryService history, GovernanceGate governanceGate) {
         this.config = config;
         this.registry = registry;
         this.history = history;
+        this.governanceGate = governanceGate;
         this.loadCounter = Counter.builder("model.load.count")
                 .description("Number of model versions loaded")
                 .register(registry);
@@ -166,6 +169,7 @@ public class NaiveVersionManager {
             throw new IllegalStateException(
                     "Version " + versionId + " is not active (state=" + target.getState() + ")");
         }
+        governanceGate.assertCanSwap(versionId);
         String previousId = currentVersionId.getAndSet(versionId);
         if (previousId != null && previousId.equals(versionId)) return;
         swapCounter.increment();

@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 
 import com.EDI.ZDT_HS.config.ZdtConfig;
+import com.EDI.ZDT_HS.governance.GovernanceService;
 import com.EDI.ZDT_HS.lifecycle.NaiveVersionManager;
 
 @SpringBootApplication
@@ -20,7 +21,7 @@ public class ZdtHsApplication {
     }
 
     @Bean
-    CommandLineRunner init(NaiveVersionManager versionManager, ZdtConfig config) {
+    CommandLineRunner init(NaiveVersionManager versionManager, ZdtConfig config, GovernanceService governanceService) {
         return args -> {
             for (var entry : config.getModels().entrySet()) {
                 String id = entry.getKey();
@@ -31,6 +32,7 @@ public class ZdtHsApplication {
                     log.error("Failed to load {} from {}: {}", id, path, e.getMessage());
                 }
             }
+            governanceService.bootstrapLoadedVersions();
             if (!config.getModels().isEmpty()) {
                 String first = config.getModels().keySet().iterator().next();
                 versionManager.swapTo(first);
