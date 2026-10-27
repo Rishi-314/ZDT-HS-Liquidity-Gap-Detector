@@ -13,12 +13,50 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 
+import com.EDI.ZDT_HS.governance.AuditWriter;
+import com.EDI.ZDT_HS.governance.SwapDeniedException;
+import com.EDI.ZDT_HS.governance.VersionNotFoundException;
 import com.EDI.ZDT_HS.inference.ModelRetiredException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(SwapDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleSwapDenied(SwapDeniedException e) {
+        log.warn("Swap denied: {}", e.getMessage());
+        Map<String, Object> body = envelope(
+                "swap_denied",
+                HttpStatus.CONFLICT,
+                e.getMessage());
+        body.put("version_id", e.getVersionId());
+        body.put("reason", e.getReason());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    @ExceptionHandler(VersionNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNotFound(VersionNotFoundException e) {
+        log.warn("Version not found: {}", e.getMessage());
+        Map<String, Object> body = envelope(
+                "not_found",
+                HttpStatus.NOT_FOUND,
+                e.getMessage());
+        body.put("version_id", e.getVersionId());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    }
+
+    @ExceptionHandler(AuditWriter.AuditException.class)
+    public ResponseEntity<Map<String, Object>> handleAuditFailure(AuditWriter.AuditException e, WebRequest request) {
+        String correlationId = MDC.get("correlationId");
+        log.error("Audit failure [correlationId={}] path={}",
+                correlationId, request.getDescription(false), e);
+        Map<String, Object> body = envelope(
+                "audit_failure",
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                e.getMessage());
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+    }
 
     @ExceptionHandler(ModelRetiredException.class)
     public ResponseEntity<Map<String, Object>> handleModelRetired(ModelRetiredException e) {
