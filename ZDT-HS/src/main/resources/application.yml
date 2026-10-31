@@ -59,6 +59,10 @@ zdt:
       path: src/main/resources/models/model-v1.onnx
     v2:
       path: src/main/resources/models/model-v2.onnx
+  assessment:
+    gate:
+      enabled: false
+      warning-blocks: false
   cors:
     allowed-origins: "*"
 

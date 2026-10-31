@@ -3,6 +3,7 @@ package com.EDI.ZDT_HS.lifecycle;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
+import com.EDI.ZDT_HS.assessment.service.AssessmentGate;
 import com.EDI.ZDT_HS.config.ZdtConfig;
 import com.EDI.ZDT_HS.governance.GovernanceGate;
 import com.EDI.ZDT_HS.service.ModelHistoryService;
@@ -35,6 +36,7 @@ public class NaiveVersionManager {
     private final MeterRegistry registry;
     private final ModelHistoryService history;
     private final GovernanceGate governanceGate;
+    private final AssessmentGate assessmentGate;
     private final Counter loadCounter;
     private final Counter swapCounter;
 
@@ -53,11 +55,13 @@ public class NaiveVersionManager {
             });
 
     public NaiveVersionManager(ZdtConfig config, MeterRegistry registry,
-                               ModelHistoryService history, GovernanceGate governanceGate) {
+                               ModelHistoryService history, GovernanceGate governanceGate,
+                               AssessmentGate assessmentGate) {
         this.config = config;
         this.registry = registry;
         this.history = history;
         this.governanceGate = governanceGate;
+        this.assessmentGate = assessmentGate;
         this.loadCounter = Counter.builder("model.load.count")
                 .description("Number of model versions loaded")
                 .register(registry);
@@ -170,6 +174,7 @@ public class NaiveVersionManager {
                     "Version " + versionId + " is not active (state=" + target.getState() + ")");
         }
         governanceGate.assertCanSwap(versionId);
+        assessmentGate.assertCanSwap(versionId);
         String previousId = currentVersionId.getAndSet(versionId);
         if (previousId != null && previousId.equals(versionId)) return;
         swapCounter.increment();

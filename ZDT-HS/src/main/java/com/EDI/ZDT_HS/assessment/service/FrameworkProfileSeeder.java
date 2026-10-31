@@ -40,10 +40,28 @@ public class FrameworkProfileSeeder implements ApplicationRunner {
     @Transactional
     public void seedProfilesIfMissing() {
         for (ModelCategory category : ModelCategory.values()) {
-            if (profileRepo.findByCategoryAndActiveTrue(category).isEmpty()) {
+            var existingProfileOpt = profileRepo.findByCategoryAndActiveTrue(category);
+            if (existingProfileOpt.isEmpty()) {
                 FrameworkProfileEntity profile = buildProfile(category);
                 profileRepo.save(profile);
                 log.info("Seeded framework profile for category {} (version {})", category, profile.getVersion());
+            } else {
+                FrameworkProfileEntity profile = existingProfileOpt.get();
+                boolean hasShapeMatch = profile.getCheckpoints().stream()
+                        .flatMap(cp -> cp.getMetrics().stream())
+                        .anyMatch(m -> "input_shape_match".equals(m.getMetricId()));
+                if (!hasShapeMatch) {
+                    profile.getCheckpoints().stream()
+                            .filter(cp -> cp.getCheckpointType() == CheckpointType.VALIDATION)
+                            .findFirst()
+                            .ifPresent(val -> {
+                                addMetric(val, "input_shape_match", "Input Shape Match", MetricDirection.HIGHER_BETTER,
+                                        null, null, 1.0, MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED,
+                                        "Verify input tensor shape matches expected model input specifications");
+                                profileRepo.save(profile);
+                                log.info("Appended input_shape_match to profile {}", category);
+                            });
+                }
             }
         }
     }
@@ -70,6 +88,8 @@ public class FrameworkProfileSeeder implements ApplicationRunner {
                 MetricSeverity.CRITICAL, true, EvidenceProvenance.COMPUTED, "Ensure model session can initialize properly");
         addMetric(val, "latency_p99_ms", "Latency P99", MetricDirection.LOWER_BETTER, 50.0, 100.0, 1.5,
                 MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Optimize inference pipeline or consider quantization");
+        addMetric(val, "input_shape_match", "Input Shape Match", MetricDirection.HIGHER_BETTER, null, null, 1.0,
+                MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Verify input tensor shape matches expected model input specifications");
         addMetric(val, "accuracy", "Validation Accuracy", MetricDirection.HIGHER_BETTER, 0.90, 0.80, 1.0,
                 MetricSeverity.CRITICAL, true, EvidenceProvenance.SUBMITTED, "Retrain with balanced dataset or tune hyperparameters");
         addMetric(val, "f1_score", "F1 Score", MetricDirection.HIGHER_BETTER, 0.85, 0.75, 1.0,
@@ -97,6 +117,8 @@ public class FrameworkProfileSeeder implements ApplicationRunner {
                 MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Scale concurrency or enable batching");
         addMetric(val, "memory_footprint_mb", "Memory Footprint (MB)", MetricDirection.LOWER_BETTER, 512.0, 1024.0, 1.0,
                 MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Reduce model footprint via pruning or dynamic quantization");
+        addMetric(val, "input_shape_match", "Input Shape Match", MetricDirection.HIGHER_BETTER, null, null, 1.0,
+                MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Verify input tensor shape matches expected model input specifications");
         addMetric(val, "accuracy", "Validation Accuracy", MetricDirection.HIGHER_BETTER, 0.90, 0.80, 1.0,
                 MetricSeverity.CRITICAL, true, EvidenceProvenance.SUBMITTED, "Inspect validation errors and regularization");
 
@@ -116,6 +138,8 @@ public class FrameworkProfileSeeder implements ApplicationRunner {
                 MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Implement KV cache optimization or speculative decoding");
         addMetric(val, "context_window_tokens", "Context Window Tokens", MetricDirection.HIGHER_BETTER, 4096.0, 2048.0, 1.0,
                 MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Verify rotary embeddings and position scaling");
+        addMetric(val, "input_shape_match", "Input Shape Match", MetricDirection.HIGHER_BETTER, null, null, 1.0,
+                MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Verify input tensor shape matches expected model input specifications");
         addMetric(val, "hallucination_rate", "Hallucination Rate", MetricDirection.LOWER_BETTER, 0.05, 0.10, 1.0,
                 MetricSeverity.CRITICAL, true, EvidenceProvenance.SUBMITTED, "Enhance grounding context and implement citation validation");
         addMetric(val, "faithfulness_score", "Faithfulness Score", MetricDirection.HIGHER_BETTER, 0.90, 0.75, 1.0,
@@ -137,6 +161,8 @@ public class FrameworkProfileSeeder implements ApplicationRunner {
                 MetricSeverity.CRITICAL, true, EvidenceProvenance.COMPUTED, "Ensure generator runtime loads successfully");
         addMetric(val, "latency_p99_ms", "Latency P99", MetricDirection.LOWER_BETTER, 300.0, 700.0, 1.5,
                 MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Optimize step scheduler and diffusion sampler");
+        addMetric(val, "input_shape_match", "Input Shape Match", MetricDirection.HIGHER_BETTER, null, null, 1.0,
+                MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Verify input tensor shape matches expected model input specifications");
         addMetric(val, "fid_score", "Fréchet Inception Distance (FID)", MetricDirection.LOWER_BETTER, 30.0, 60.0, 1.0,
                 MetricSeverity.CRITICAL, true, EvidenceProvenance.SUBMITTED, "Tune diffusion steps and guidance scale for fidelity");
 
@@ -152,6 +178,8 @@ public class FrameworkProfileSeeder implements ApplicationRunner {
                 MetricSeverity.CRITICAL, true, EvidenceProvenance.COMPUTED, "Verify file checksum against registry");
         addMetric(val, "model_loads", "Model Loads", MetricDirection.HIGHER_BETTER, null, null, 1.0,
                 MetricSeverity.CRITICAL, true, EvidenceProvenance.COMPUTED, "Ensure model session can initialize");
+        addMetric(val, "input_shape_match", "Input Shape Match", MetricDirection.HIGHER_BETTER, null, null, 1.0,
+                MetricSeverity.STANDARD, true, EvidenceProvenance.COMPUTED, "Verify input tensor shape matches expected model input specifications");
         addMetric(val, "custom_metric", "Custom Metric", MetricDirection.HIGHER_BETTER, 0.80, 0.60, 1.0,
                 MetricSeverity.STANDARD, true, EvidenceProvenance.SUBMITTED, "Evaluate custom metric pipeline and submitted evidence");
     }
@@ -178,6 +206,7 @@ public class FrameworkProfileSeeder implements ApplicationRunner {
         seedRecommendation("model_loads", MetricStatus.FAIL, "Model runtime initialization failed: check ONNX model architecture and opset.");
         seedRecommendation("latency_p99_ms", MetricStatus.FAIL, "P99 latency breached critical limit: investigate bottlenecks, threading, or memory allocation.");
         seedRecommendation("latency_p99_ms", MetricStatus.WARNING, "P99 latency is approaching warning threshold: consider latency optimization or scaling.");
+        seedRecommendation("input_shape_match", MetricStatus.FAIL, "Input tensor dimensions mismatch registered model contract.");
         seedRecommendation("accuracy", MetricStatus.FAIL, "Accuracy is below minimum acceptable threshold: model retraining required.");
         seedRecommendation("accuracy", MetricStatus.WARNING, "Accuracy is within warning boundary: monitor validation metrics closely.");
         seedRecommendation("f1_score", MetricStatus.FAIL, "F1 score is below acceptable baseline: re-evaluate classification threshold.");
