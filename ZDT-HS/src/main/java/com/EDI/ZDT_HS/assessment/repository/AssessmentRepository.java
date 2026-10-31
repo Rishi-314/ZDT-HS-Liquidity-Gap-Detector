@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface AssessmentRepository extends JpaRepository<AssessmentEntity, String> {
+    List<AssessmentEntity> findAllByOrderByStartedAtDesc();
     List<AssessmentEntity> findByVersionIdOrderByStartedAtDesc(String versionId);
     Optional<AssessmentEntity> findTopByVersionIdOrderByStartedAtDesc(String versionId);
 

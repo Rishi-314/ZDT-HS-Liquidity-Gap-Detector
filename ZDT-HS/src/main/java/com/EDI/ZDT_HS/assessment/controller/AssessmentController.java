@@ -3,6 +3,7 @@ package com.EDI.ZDT_HS.assessment.controller;
 import com.EDI.ZDT_HS.assessment.domain.AssessmentEntity;
 import com.EDI.ZDT_HS.assessment.domain.MetricResultEntity;
 import com.EDI.ZDT_HS.assessment.domain.ModelCategory;
+import com.EDI.ZDT_HS.assessment.repository.AssessmentRepository;
 import com.EDI.ZDT_HS.assessment.service.AssessmentEngine;
 import com.EDI.ZDT_HS.assessment.service.AssessmentService;
 import org.springframework.http.HttpStatus;
@@ -19,11 +20,24 @@ public class AssessmentController {
 
     private final AssessmentService assessmentService;
     private final AssessmentEngine assessmentEngine;
+    private final AssessmentRepository assessmentRepo;
 
     public AssessmentController(AssessmentService assessmentService,
-                                AssessmentEngine assessmentEngine) {
+                                AssessmentEngine assessmentEngine,
+                                AssessmentRepository assessmentRepo) {
         this.assessmentService = assessmentService;
         this.assessmentEngine = assessmentEngine;
+        this.assessmentRepo = assessmentRepo;
+    }
+
+    @GetMapping
+    public List<AssessmentEntity> listAll() {
+        List<AssessmentEntity> list = assessmentRepo.findAllByOrderByStartedAtDesc();
+        for (AssessmentEntity a : list) {
+            a.setCheckpointResults(null);
+            a.setMetricResults(null);
+        }
+        return list;
     }
 
     @PostMapping
