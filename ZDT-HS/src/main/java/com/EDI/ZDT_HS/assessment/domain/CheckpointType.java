@@ -1,0 +1,12 @@
+package com.EDI.ZDT_HS.assessment.domain;
+
+public enum CheckpointType {
+    DATA_PREPARATION,
+    TRAINING,
+    VALIDATION,
+    FAIRNESS_EXPLAINABILITY,
+    SECURITY_ROBUSTNESS,
+    DEPLOYMENT_APPROVAL,
+    MONITORING,
+    RETIREMENT
+}
