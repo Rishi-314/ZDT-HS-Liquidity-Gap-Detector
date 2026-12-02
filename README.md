@@ -1,12 +1,14 @@
 # ZDT-HS: Zero-Downtime Hot Swapping & Governed Lifecycle Management for ONNX Runtime
 
-ZDT-HS is a Spring Boot and ONNX Runtime service engineered to study and solve the native concurrency hazards, memory retention defects, and operational governance gaps of hot-swapping machine learning models in production without restarting the JVM.
+ZDT-HS is a Spring Boot and ONNX Runtime service for loading, validating, and switching machine-learning models in production without restarting the JVM. It addresses native concurrency hazards and operational governance through lease-based lifecycle management, cooperative cancellation, watchdog quarantine, dual-control approval, category-aware assessment, and a tamper-evident SHA-256 audit ledger. Operational state, memory metrics, latency distributions, and compliance reports are exposed through web dashboards and Spring Boot Actuator.
+
+Research documented in `findings/finding-T1-close-during-run-crash.md` found that force-closing an `OrtSession` while `session.run()` executes on another thread caused native crashes or hangs in 99–100% of approximately 1,400 trials. The validated terminate-then-close state machine had no failures across 200 harness trials; application tests measured a 965 ms mean abort latency.
 
 The system combines:
-1. **A Lease-Pinned Cooperative Retirement Protocol** built around ONNX Runtime's `OrtSession.RunOptions.setTerminate(true)` and an asynchronous eviction watchdog with a bounded `QUARANTINED` fallback.
-2. **A Dual-Control Governance Gate & Cryptographic Audit Ledger** enforcing separation of duty and tamper-evident SHA-256 hash chaining across all model lifecycle and swap events.
+1. **A Lease-Pinned Cooperative Retirement Protocol** using ONNX Runtime's `OrtSession.RunOptions.setTerminate(true)` and an asynchronous eviction watchdog with a bounded `QUARANTINED` fallback.
+2. **A Dual-Control Governance Gate & Cryptographic Audit Ledger** enforcing separation of duty and tamper-evident SHA-256 hash chaining across model lifecycle and swap events.
 3. **A Category-Aware Model Assessment & Risk Classification Engine** combining automated runtime evaluators (`COMPUTED`) with human/CI-attested metrics (`SUBMITTED`) to optionally gate hot swaps.
-4. **Empirical Crash-Reproduction Harnesses** (`CloseDuringRunHarness`, `CloseRaceHarness`, and PowerShell load/swap suites) quantifying native `OrtSession.close()` vs. `run()` race conditions across model scales (`MNIST-12` at 26 KB and `ResNet-50` at ~102 MB).
+4. **Empirical Crash-Reproduction Harnesses** (`CloseDuringRunHarness`, `CloseRaceHarness`, and PowerShell load/swap suites) quantifying native `OrtSession.close()` versus `run()` race conditions across model scales (`MNIST-12` at 26 KB and `ResNet-50` at approximately 102 MB).
 
 ---
 
@@ -35,7 +37,7 @@ In-place model replacement patterns often assume that reference-counted wrappers
 - `close()` frees the underlying C++ native session handle immediately while `run()` may still be executing in `onnxruntime.dll`.
 - Across ~1,400 forked-JVM trials (`CloseDuringRunHarness`), forcing `OrtSession.close()` during an active `run()` causes a `99–100%` failure rate (`EXCEPTION_ACCESS_VIOLATION` crashes or hangs) inside the execution window.
 
-ZDT-HS eliminates this native crash path via a **terminate-then-close** state machine and embeds the runtime inside a governed, auditable deployment pipeline:
+ZDT-HS eliminates this native crash path with a **terminate-then-close** state machine and embeds the runtime in a governed, auditable deployment pipeline. Each loaded model version progresses through a thread-safe lifecycle managed by `NaiveVersionManager` and `ModelVersion`:
 
 ```
                          +-----------------------------------+
@@ -109,10 +111,14 @@ Managed by `NaiveVersionManager` and `ModelVersion`:
   [CLOSED] ---> Removes entry from ConcurrentHashMap; records close asynchronously
 ```
 
+1. **Lease Reference Counting:** Incoming requests acquire an auto-closeable `ModelVersion.Lease`. If the model is not in `ACTIVE` state, acquisition fails immediately.
+2. **Cooperative Cancellation:** During a swap, the outgoing version transitions to `DRAINING` and then `TERMINATING`. The service fires `RunOptions.setTerminate(true)` on native ONNX execution. In-flight runs abort cleanly and return HTTP `503 Service Unavailable` with `retry_safe: true`.
+3. **Quarantine Protection:** A background watchdog sweeps active models every 500 ms. If a terminating model fails to drain within the configured deadline (default `5000` ms), it transitions to `QUARANTINED`. Its native session is intentionally not closed while threads may be executing native code, avoiding native segmentation faults and JVM crashes.
+
 Key architectural mechanisms:
 - **Micrometer Gauge Hygiene:** Per-version gauges (`model.version.active.requests`, `model.version.retiring`) tagged with `version` and `instance` (UUID) are explicitly deregistered on `CLOSING` to prevent meter registry leaks across repeated swaps.
 - **Asynchronous History Writer:** Load and close database writes are offloaded to a dedicated `history-writer` daemon executor so persistence latency never blocks hot-swap cutovers.
-- **Crash Recovery:** On `@PostConstruct`, `ModelHistoryService.markAbandonedOnStartup()` flags any unclosed records from a prior crashed JVM run as `ABANDONED_ON_RESTART`.
+- **Crash Recovery:** On `@PostConstruct`, `ModelHistoryService.markAbandonedOnStartup()` flags unclosed records from a prior crashed JVM run as `ABANDONED_ON_RESTART`.
 
 ### 2.3 Dual-Gate Swap Admission Control
 
@@ -142,6 +148,8 @@ Key architectural mechanisms:
      - Any metric with `MetricSeverity.CRITICAL` in the active category profile has `NOT_ASSESSED` provenance or status.
    - Otherwise records `ASSESSMENT_GATE_APPROVED` with score and completeness metadata.
 
+The assessment gate is orthogonal to governance: governance checks human approval, while assessment checks category-specific lifecycle evidence. A governed version still requires an assessment that meets the configured gate policy before a swap when the gate is enabled.
+
 ### 2.4 Category-Aware Assessment & Risk Engine
 
 Implemented in `com.EDI.ZDT_HS.assessment`:
@@ -159,7 +167,7 @@ Implemented in `com.EDI.ZDT_HS.assessment`:
 4. **Scoring & Classification:**
    - **`MetricStatusResolver`:** Resolves numeric values against `warnBound`/`failBound` using `HIGHER_BETTER` or `LOWER_BETTER` directionality (or binary `>= 0.5` when bounds are null).
    - **`CheckpointEvaluator`:** Returns `FAIL` if any `CRITICAL` metric is `FAIL`; `WARNING` if any metric warns, a `STANDARD` metric fails, or a `required` metric is `NOT_ASSESSED`; otherwise `PASS`.
-   - **`ComplianceScorer`:** Computes weighted `complianceScore` ($\text{PASS}=1.0$, $\text{WARNING}=0.5$, $\text{FAIL}=0.0$ over assessed weights) and `completenessPct` (assessed weight / required weight, capped at 100%).
+   - **`ComplianceScorer`:** Computes weighted `complianceScore` (PASS=1.0, WARNING=0.5, FAIL=0.0 over assessed weights) and `completenessPct` (assessed weight / required weight, capped at 100%).
    - **`RiskClassifier`:** Assigns `RiskClass`:
      - `CRITICAL`: Any `CRITICAL` metric is `FAIL`.
      - `HIGH`: Any `CRITICAL` metric is `NOT_ASSESSED`.
@@ -176,6 +184,8 @@ $$\text{hash}_n = \text{SHA-256}(\text{prevHash}_{n-1} \parallel \text{seq}_n \p
 
 - Sequence `1` anchors to a 64-zero genesis hash (`"0".repeat(64)`).
 - `GET /governance/audit/verify` replays the entire chain from `seq = 1`, flagging sequence gaps, `prevHash` mismatches, or payload/field tampering (`hash mismatch`).
+
+The ledger is **tamper-evident, not tamper-proof**: a privileged database administrator could rewrite the entire chain. Production deployments should anchor the head hash to an external immutable store.
 
 ### 2.6 Observability, Telemetry & Web Consoles
 
@@ -226,40 +236,37 @@ Detailed logs, CSVs, and analyses are stored in `findings/` and `ZDT-HS/harness/
 
 ```
 ZDT-HS/
-├── README.md                                 # Complete architecture & research documentation
-├── findings/                                 # Empirical notes, crash analyses, and paper draft abstracts
-└── ZDT-HS/                                   # Spring Boot / Maven project root
-    ├── pom.xml                               # Java 21, Spring Boot 4.0.8, ONNX Runtime 1.19.2, NMT config
-    ├── mvnw / mvnw.cmd                       # Maven Wrapper
-    ├── harness/                              # PowerShell experiment scripts & raw result logs
-    │   ├── demo.ps1                          # End-to-end interactive demonstration
-    │   ├── load-generator.ps1                # Concurrent workload generator
-    │   ├── pinning-proof.ps1                 # In-flight lease pinning verification
-    │   ├── run-experiment.ps1                # Automated benchmark runner
-    │   ├── snapshot.ps1                      # Working-set & NMT memory snapshot utility
-    │   ├── swap-loop.ps1                     # Continuous swap stress test
-    │   └── test-state-machine.ps1            # Lifecycle & governance state transition tests
+├── README.md
+├── findings/                          # Research findings, crash analysis, and benchmarks
+├── harness/                           # PowerShell benchmark and experiment scripts
+└── ZDT-HS/                            # Maven application root
+    ├── pom.xml                        # Java 21, Spring Boot 4.0.8, ONNX Runtime 1.19.2
+    ├── mvnw / mvnw.cmd                # Maven Wrapper
+    ├── data/                          # H2 file storage (created at runtime)
     └── src/
-        ├── main/java/com/EDI/ZDT_HS/
-        │   ├── ZdtHsApplication.java         # Entry point & startup model bootstrapper
-        │   ├── admin/                        # AdminController (/admin/models/*)
-        │   ├── assessment/                   # Framework profiles, evaluators, scorer, risk classifier, gate
-        │   ├── config/                       # ZdtConfig (@ConfigurationProperties prefix="zdt")
-        │   ├── dashboard/                    # DashboardController (/api/dashboard/*)
-        │   ├── domain/                       # Core JPA entities (ModelVersion, SwapEvent, GovernedVersion, AuditEvent)
-        │   ├── error/                        # GlobalExceptionHandler
-        │   ├── governance/                   # GovernanceController, Service, Gate, AuditWriter, AuditVerifier
-        │   ├── inference/                    # InferenceController, Service, ModelRetiredException(Handler)
-        │   ├── lifecycle/                    # ModelVersion, NaiveVersionManager, CloseDuringRun*/CloseRace* harnesses
-        │   ├── observability/                # CorrelationIdFilter, RequestTrackingFilter, ModelHealthIndicator
-        │   ├── repository/                   # Core Spring Data JPA repositories
-        │   └── service/                      # ModelHistoryService
-        ├── main/resources/
-        │   ├── application.yml               # Default H2 + server + zdt configuration
-        │   ├── application-postgres.yml      # PostgreSQL profile
-        │   ├── models/                       # model-v1.onnx, model-v2.onnx, model-v3.onnx, model-rest-v4.onnx, resnet50.onnx
-        │   └── static/                       # dashboard.html, assessment.html
-        └── test/java/com/EDI/ZDT_HS/         # 16 unit and Spring Boot integration test classes
+        ├── main/
+        │   ├── java/com/EDI/ZDT_HS/
+        │   │   ├── ZdtHsApplication.java
+        │   │   ├── admin/             # AdminController (/admin/models/*)
+        │   │   ├── config/            # ZdtConfig (@ConfigurationProperties)
+        │   │   ├── dashboard/         # DashboardController (/api/dashboard/*)
+        │   │   ├── domain/            # JPA entities and enums
+        │   │   ├── error/             # GlobalExceptionHandler
+        │   │   ├── governance/        # Governance services, gate, audit writer and verifier
+        │   │   ├── inference/         # InferenceController and service
+        │   │   ├── lifecycle/         # ModelVersion, NaiveVersionManager, race harnesses
+        │   │   ├── observability/      # CorrelationIdFilter, RequestTrackingFilter, health indicator
+        │   │   ├── assessment/         # Assessment engine, API, evaluators and gate
+        │   │   ├── repository/         # Spring Data JPA repositories
+        │   │   └── service/            # ModelHistoryService
+        │   └── resources/
+        │       ├── application.yml
+        │       ├── application-postgres.yml
+        │       ├── static/             # dashboard.html, assessment.html
+        │       └── models/             # Sample ONNX models, including ResNet-50 (~102 MB)
+        └── test/
+            ├── java/com/EDI/ZDT_HS/   # Unit and Spring Boot integration tests
+            └── resources/
 ```
 
 ---
@@ -353,3 +360,10 @@ To run with PostgreSQL (`application-postgres.yml`):
 DB_URL=jdbc:postgresql://localhost:5432/zdths DB_USER=zdths DB_PASSWORD=zdths \
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=postgres
 ```
+
+### Limitations
+- **Actor identity is self-asserted.** No authentication layer is implemented; production deployments should derive the actor from an authenticated principal.
+- **Risk class is an internal rating, not a regulatory classification.** Legal and domain review is required before making regulatory compliance claims.
+- **The audit log is tamper-evident within the database, not tamper-proof.** External anchoring is required to protect against a privileged administrator rewriting the chain.
+- **Some assessment evidence must come from external pipelines.** Accuracy, fairness, hallucination, toxicity, and similar metrics are reported as `SUBMITTED`; missing evidence remains `NOT_ASSESSED` rather than being inferred.
+- **Crash-reproduction measurements were made on Windows/JDK 26.** Cross-platform reproduction remains future work; tested model sizes are at most approximately 102 MB.
