@@ -5,6 +5,9 @@ import java.io.InputStreamReader;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,18 +106,40 @@ public class DashboardController {
         return lastWorkingSet;
     }
 
+    private String resolvePowerShell() {
+        Path sysPs = Paths.get("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+        return Files.isExecutable(sysPs) ? sysPs.toString() : "powershell";
+    }
+
+    private String resolveJcmd() {
+        String javaHome = System.getProperty("java.home");
+        if (javaHome != null) {
+            boolean isWin = System.getProperty("os.name", "").toLowerCase().contains("win");
+            Path binJcmd = Paths.get(javaHome, "bin", isWin ? "jcmd.exe" : "jcmd");
+            if (Files.isExecutable(binJcmd)) {
+                return binJcmd.toString();
+            }
+        }
+        return "jcmd";
+    }
+
     private long queryWorkingSet(long pid) {
         try {
             Process p = new ProcessBuilder(
-                    "powershell", "-NoProfile", "-Command",
+                    resolvePowerShell(), "-NoProfile", "-Command",
                     "(Get-Process -Id " + pid + " -ErrorAction SilentlyContinue).WorkingSet64")
                     .redirectErrorStream(true).start();
             if (!p.waitFor(3, TimeUnit.SECONDS)) { p.destroyForcibly(); return -1; }
             try (BufferedReader r = new BufferedReader(
                     new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                String line = r.readLine();
-                if (line == null || line.isBlank()) return -1;
-                return Long.parseLong(line.trim());
+                String line;
+                while ((line = r.readLine()) != null) {
+                    line = line.trim();
+                    if (!line.isEmpty() && line.chars().allMatch(Character::isDigit)) {
+                        return Long.parseLong(line);
+                    }
+                }
+                return -1;
             }
         } catch (Exception e) {
             return -1;
@@ -140,7 +165,7 @@ public class DashboardController {
     private long queryNmt(long pid) {
         try {
             Process p = new ProcessBuilder(
-                    "jcmd", String.valueOf(pid), "VM.native_memory", "summary")
+                    resolveJcmd(), String.valueOf(pid), "VM.native_memory", "summary")
                     .redirectErrorStream(true).start();
             if (!p.waitFor(3, TimeUnit.SECONDS)) { p.destroyForcibly(); return -1; }
             try (BufferedReader r = new BufferedReader(

@@ -892,7 +892,7 @@
     <div class="panel">
       <div class="panel-head">
         <div class="panel-title">Memory</div>
-        <div class="panel-badge" id="recStatus">not recording</div>
+        <div class="panel-badge" id="recStatus" onclick="toggleRecording()" style="cursor:pointer;" title="Click to toggle memory recording">not recording</div>
       </div>
       <div class="chart-wrap small">
         <canvas id="memChart"></canvas>
@@ -1248,11 +1248,14 @@ async function refresh() {
       }
     } catch (e) {}
 
-    // Memory every 5 ticks (15s)
-    if (recording && tickCount % 5 === 0 && s.workingSetBytes > 0) {
-      const ws = s.workingSetBytes / 1048576;
-      const nmt = s.nmtCommittedBytes > 0 ? s.nmtCommittedBytes / 1048576 : 0;
+    // Memory every 2 ticks (2s) when recording (or immediately on first sample)
+    if (recording && (memChart.data.labels.length === 0 || tickCount % 2 === 0) && (s.workingSetBytes > 0 || s.nmtCommittedBytes > 0)) {
+      const ws = s.workingSetBytes > 0 ? +(s.workingSetBytes / 1048576).toFixed(1) : null;
+      const nmt = s.nmtCommittedBytes > 0 ? +(s.nmtCommittedBytes / 1048576).toFixed(1) : null;
       pushPoint(memChart, new Date().toLocaleTimeString([], {hour12: false}), [ws, nmt]);
+      const wsTxt = ws !== null ? `${ws} MB` : "n/a";
+      const nmtTxt = nmt !== null ? `${nmt} MB` : "n/a";
+      document.getElementById("recStatus").textContent = `recording · WS ${wsTxt} · NMT ${nmtTxt}`;
     }
 
     document.getElementById("footerTime").textContent = new Date().toLocaleString();
@@ -1352,6 +1355,12 @@ function toggleAutoSwap() {
 }
 
 // ---------- chaos mode ----------
+function toggleRecording(forceOn) {
+  recording = forceOn === true ? true : !recording;
+  document.getElementById("recStatus").textContent = recording ? "recording" : "not recording";
+  if (recording) refresh();
+}
+
 function toggleChaos() {
   const btn = document.getElementById("chaosBtn");
   if (state.chaos.on) {
@@ -1368,7 +1377,7 @@ function toggleChaos() {
   btn.textContent = "■ Stop Chaos";
   log("════ CHAOS MODE START ════", "chaos");
   log("  firing traffic + swaps + pinning demo together", "chaos");
-  if (!recording) { recording = true; document.getElementById("recStatus").textContent = "recording"; }
+  if (!recording) { toggleRecording(true); }
 
   state.chaos.timers.push(setTimeout(() => {
     if (!state.autoLoad.on) toggleAutoLoad();
