@@ -35,8 +35,13 @@ public class ZdtHsApplication {
             governanceService.bootstrapLoadedVersions();
             if (!config.getModels().isEmpty()) {
                 String first = config.getModels().keySet().iterator().next();
-                versionManager.swapTo(first);
-                log.info("Startup — activated version {}", first);
+                if (versionManager.getCurrentVersionId() == null) {
+                    versionManager.activateInitial(first);
+                    log.info("Startup — activated version {}", first);
+                } else {
+                    log.info("Startup — active version already initialized to {} (self-healing/prior activation); skipping {}",
+                            versionManager.getCurrentVersionId(), first);
+                }
             }
         };
     }

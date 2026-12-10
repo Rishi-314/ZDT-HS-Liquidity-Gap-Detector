@@ -49,17 +49,30 @@ public class ModelVersion {
     private volatile long terminatedAtMs;
     private final MeterRegistry registry;
     private final Consumer<ModelVersion> onClosed;
+    private final Consumer<ModelVersion> onQuarantined;
+    private final String modelPath;
+    private final long modelFileBytes;
     private final Gauge activeRequestsGauge;
     private final Gauge retiringGauge;
 
     public ModelVersion(String versionId, OrtSession session, OrtEnvironment environment,
                         MeterRegistry registry, Consumer<ModelVersion> onClosed) throws OrtException {
+        this(versionId, session, environment, registry, onClosed, null, null, 0L);
+    }
+
+    public ModelVersion(String versionId, OrtSession session, OrtEnvironment environment,
+                        MeterRegistry registry, Consumer<ModelVersion> onClosed,
+                        Consumer<ModelVersion> onQuarantined,
+                        String modelPath, long modelFileBytes) throws OrtException {
         this.versionId = versionId;
         this.instanceId = UUID.randomUUID().toString();
         this.session = session;
         this.environment = environment;
         this.registry = registry;
         this.onClosed = onClosed;
+        this.onQuarantined = onQuarantined;
+        this.modelPath = modelPath;
+        this.modelFileBytes = modelFileBytes;
         this.runOptions = new OrtSession.RunOptions();
 
         this.activeRequestsGauge = Gauge.builder("model.version.active.requests",
@@ -161,6 +174,11 @@ public class ModelVersion {
         }
         if (state.compareAndSet(State.TERMINATING, State.QUARANTINED)) {
             registry.counter("model.quarantined.count").increment();
+            if (onQuarantined != null) {
+                try {
+                    onQuarantined.accept(this);
+                } catch (Exception ignored) {}
+            }
             System.err.println(">>> QUARANTINED version " + versionId
                 + " after " + deadlineMs + "ms drain deadline"
                 + " (active requests: " + activeRequests.get() + ")"
@@ -172,8 +190,11 @@ public class ModelVersion {
     public OrtEnvironment getEnvironment()  { return environment; }
     public String getVersionId()            { return versionId; }
     public String getInstanceId()           { return instanceId; }
+    public String getModelPath()            { return modelPath; }
+    public long getModelFileBytes()         { return modelFileBytes; }
     public State getState()                 { return state.get(); }
     public int getActiveRequestCount()      { return activeRequests.get(); }
+    public long getTerminatedAtMs()         { return terminatedAtMs; }
 
     /** True iff state == ACTIVE. */
     public boolean isActive()               { return state.get() == State.ACTIVE; }

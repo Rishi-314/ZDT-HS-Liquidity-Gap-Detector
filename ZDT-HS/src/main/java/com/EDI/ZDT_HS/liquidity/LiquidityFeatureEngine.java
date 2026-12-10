@@ -78,6 +78,16 @@ public class LiquidityFeatureEngine {
         seedInitialBuffer();
     }
 
+    /**
+     * Creates an isolated non-singleton engine loaded with sample_data.csv so
+     * benchmarks never mutate the live LiquidityMonitorService feature buffer.
+     */
+    public static LiquidityFeatureEngine createIsolatedInstance() {
+        LiquidityFeatureEngine engine = new LiquidityFeatureEngine();
+        engine.init();
+        return engine;
+    }
+
     private void loadSampleData() {
         sampleData.clear();
         try {

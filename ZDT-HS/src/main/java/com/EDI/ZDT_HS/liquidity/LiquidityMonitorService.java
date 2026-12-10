@@ -129,6 +129,9 @@ public class LiquidityMonitorService {
     private volatile String activeModel = "tcn";
     private volatile String lastRegime = "NORMAL";
     private volatile double eventThreshold = 0.9976;
+    private volatile boolean thermalFallbackActive = false;
+    private volatile String thermalFallbackVersionId = "liquidity-tcn-int8";
+    private volatile String thermalFallbackReason = null;
     private volatile SpectralRouter.SpectralMetrics lastSpectral = new SpectralRouter.SpectralMetrics(0, 0, 0, 0);
     private volatile Map<String, Object> latestDetection = null;
     private volatile Map<String, Object> lastComparison = null;
@@ -270,12 +273,16 @@ public class LiquidityMonitorService {
 
         float[] seqTensor = featureEngine.prepareSequence();
         String versionId = MODEL_META.get(selectedModel).versionId();
+        if (thermalFallbackActive && thermalFallbackVersionId != null
+                && findLoadedVersion(thermalFallbackVersionId) != null) {
+            versionId = thermalFallbackVersionId;
+        }
 
         long t0 = System.nanoTime();
         float[] logits = inferenceService.inferVersion(versionId, seqTensor, INPUT_SHAPE);
         double latencyMs = Math.round(((System.nanoTime() - t0) / 1_000_000.0) * 100.0) / 100.0;
 
-        double aiProb = softmaxClass1(logits);
+        double aiProb = Math.round(softmaxClass1(logits) * 1_000_000.0) / 1_000_000.0;
         double threshold = eventThreshold;
         boolean aiGap = aiProb > threshold;
         boolean ruleGap = features.spreadZ() > 3.5 && features.depthZ() < -2.5;
@@ -351,7 +358,7 @@ public class LiquidityMonitorService {
                 long t0 = System.nanoTime();
                 float[] logits = inferenceService.inferVersion(versionId, seqTensor, INPUT_SHAPE);
                 double latencyMs = Math.round(((System.nanoTime() - t0) / 1_000_000.0) * 100.0) / 100.0;
-                double prob = softmaxClass1(logits);
+                double prob = Math.round(softmaxClass1(logits) * 1_000_000.0) / 1_000_000.0;
                 boolean gap = prob > eventThreshold;
                 String dec = gap ? "GAP" : "NO GAP";
 
@@ -608,7 +615,10 @@ public class LiquidityMonitorService {
         out.put("routingMode", routingMode);
         out.put("pinnedModel", pinnedModel);
         out.put("activeModel", activeModel);
-        out.put("activeVersionId", MODEL_META.get(activeModel).versionId());
+        out.put("activeVersionId", thermalFallbackActive ? thermalFallbackVersionId : MODEL_META.get(activeModel).versionId());
+        out.put("thermalFallbackActive", thermalFallbackActive);
+        out.put("thermalFallbackVersionId", thermalFallbackVersionId);
+        out.put("thermalFallbackReason", thermalFallbackReason);
         out.put("marketRegime", lastRegime);
         out.put("eventThreshold", eventThreshold);
         out.put("bufferSize", featureEngine.getBufferSize());
@@ -820,6 +830,7 @@ public class LiquidityMonitorService {
         resp.put("confidence", confidence);
         resp.put("model_used", selectedModel);
         resp.put("version_id", versionId);
+        resp.put("int8_fallback", thermalFallbackActive && versionId.equals(thermalFallbackVersionId));
         resp.put("market_regime", regime);
         resp.put("ai_probability", aiProb);
         resp.put("latency_ms", latencyMs);
@@ -839,6 +850,37 @@ public class LiquidityMonitorService {
                 "depth", features.bidDepthTop5()
         ));
         return resp;
+    }
+
+    public void setThermalFallback(boolean active, String fallbackVersionId, String reason) {
+        boolean prev = this.thermalFallbackActive;
+        if (fallbackVersionId != null && !fallbackVersionId.isBlank()) {
+            this.thermalFallbackVersionId = fallbackVersionId;
+        }
+        this.thermalFallbackActive = active;
+        this.thermalFallbackReason = reason;
+        if (prev != active) {
+            if (active) {
+                recordChange("SELF_HEALING_FALLBACK", "WARN", this.thermalFallbackVersionId,
+                        "FP32", "INT8 (" + this.thermalFallbackVersionId + ")",
+                        "Liquidity inference routed to lightweight INT8 fallback: " + (reason != null ? reason : "Thermal/RAM threshold"),
+                        true);
+            } else {
+                recordChange("SELF_HEALING_RESTORE", "INFO", MODEL_META.get(activeModel).versionId(),
+                        "INT8 (" + this.thermalFallbackVersionId + ")", "FP32 (" + activeModel.toUpperCase() + ")",
+                        "Liquidity inference restored to FP32 routing: " + (reason != null ? reason : "Thermal/RAM normalized"),
+                        true);
+            }
+            notifyStateChanged();
+        }
+    }
+
+    public boolean isThermalFallbackActive() {
+        return thermalFallbackActive;
+    }
+
+    public String getThermalFallbackVersionId() {
+        return thermalFallbackVersionId;
     }
 
     private ModelVersion findLoadedVersion(String versionId) {

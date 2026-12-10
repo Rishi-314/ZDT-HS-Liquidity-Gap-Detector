@@ -59,6 +59,8 @@ zdt:
       path: src/main/resources/models/model-v2.onnx
     v1:
       path: src/main/resources/models/model-v1.onnx
+    v1-int8:
+      path: src/main/resources/models/model-v1-int8.onnx
     liquidity-rnn:
       path: src/main/resources/models/liquidity-rnn.onnx
     liquidity-lstm:
@@ -67,10 +69,25 @@ zdt:
       path: src/main/resources/models/liquidity-hybrid.onnx
     liquidity-tcn:
       path: src/main/resources/models/liquidity-tcn.onnx
+    liquidity-tcn-int8:
+      path: src/main/resources/models/liquidity-tcn-int8.onnx
   assessment:
     gate:
-      enabled: false
+      enabled: true
       warning-blocks: false
+      min-compliance-score: 70.0
+  hardware:
+    gate-enabled: true
+    fail-closed-on-offline-sensor: false
+    self-healing-enabled: true
+    normal-admission-max-temp-c: 80.0
+    self-healing-trigger-temp-c: 78.0
+    restore-fp32-below-temp-c: 68.0
+    int8-fallback-version-id: v1-int8
+    liquidity-int8-version-id: liquidity-tcn-int8
+    healing-cooldown-ms: 3000
+    min-drain-deadline-ms: 2000
+    max-drain-deadline-ms: 20000
   cors:
     allowed-origins: "*"
 

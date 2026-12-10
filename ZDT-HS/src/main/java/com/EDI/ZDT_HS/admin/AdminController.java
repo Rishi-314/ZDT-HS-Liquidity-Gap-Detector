@@ -32,6 +32,22 @@ public class AdminController {
         return "Swapped to version: " + versionId;
     }
 
+    @PostMapping("/retire")
+    public Map<String, Object> retire(@RequestParam String versionId) {
+        versionManager.retireVersion(versionId);
+        return Map.of("success", true, "versionId", versionId, "message", "Cooperative retirement initiated");
+    }
+
+    @GetMapping("/gates")
+    public Object gates(@RequestParam(required = false) String versionId) {
+        if (versionId != null && !versionId.isBlank()) {
+            return versionManager.evaluateThreeGates(versionId);
+        }
+        return versionManager.getLoadedVersions().stream()
+                .map(v -> versionManager.evaluateThreeGates(v.getVersionId()))
+                .toList();
+    }
+
     @GetMapping("/current")
     public String current() {
         return versionManager.getCurrentVersionId();

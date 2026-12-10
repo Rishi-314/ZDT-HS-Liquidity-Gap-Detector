@@ -40,6 +40,8 @@ public class RequestTrackingFilter extends OncePerRequestFilter {
         String path = req.getRequestURI();
         if (path.startsWith("/actuator") || path.startsWith("/api/dashboard")
                 || path.startsWith("/api/liquidity/monitor")
+                || path.startsWith("/api/hardware")
+                || path.startsWith("/api/benchmark")
                 || path.startsWith("/h2-console")
                 || path.endsWith(".html") || path.endsWith(".js")
                 || path.endsWith(".css") || path.endsWith(".ico")) {
