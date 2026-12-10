@@ -39,50 +39,84 @@ public class AssessmentGate {
         this.txTemplate.setReadOnly(true);
     }
 
-    public void assertCanSwap(String versionId) {
-        // a. If !gate.enabled -> return immediately. Zero cost.
+    public record GateResult(
+            boolean passed,
+            String status,
+            String reason,
+            String auditEventType,
+            Map<String, Object> auditPayload,
+            Map<String, Object> details
+    ) {}
+
+    public GateResult evaluate(String versionId) {
         if (gateProperties == null || gateProperties.getGate() == null || !gateProperties.getGate().isEnabled()) {
-            return;
+            return new GateResult(true, "DISABLED", "Assessment gate disabled", null, Map.of(), Map.of("enabled", false));
         }
 
-        // b. Query latest assessment
         Optional<AssessmentEntity> latestOpt = assessmentRepo.findTopByVersionIdOrderByStartedAtDesc(versionId);
         if (latestOpt.isEmpty()) {
-            auditWriter.append("ASSESSMENT_GATE_DENIED", versionId, "system",
-                    Map.of("reason", "no assessment exists"));
-            throw new SwapDeniedException(versionId,
-                    "no assessment exists for version " + versionId +
-                            "; run POST /governance/assessments before swap");
+            return new GateResult(
+                    false, "DENIED",
+                    "no assessment exists for version " + versionId + "; run POST /governance/assessments before swap",
+                    "ASSESSMENT_GATE_DENIED",
+                    Map.of("reason", "no assessment exists"),
+                    Map.of("enabled", true, "hasAssessment", false)
+            );
         }
 
         AssessmentEntity assessment = latestOpt.get();
         String id = assessment.getId();
         MetricStatus overallStatus = assessment.getOverallStatus();
+        double score = assessment.getComplianceScore() != null ? assessment.getComplianceScore() : 0.0;
+        double completeness = assessment.getCompletenessPct() != null ? assessment.getCompletenessPct() : 0.0;
+        double minScore = gateProperties.getGate().getMinComplianceScore();
 
-        // c. If assessment.getOverallStatus().equals("FAIL")
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("enabled", true);
+        details.put("hasAssessment", true);
+        details.put("assessmentId", id);
+        details.put("category", assessment.getCategory().name());
+        details.put("overallStatus", overallStatus != null ? overallStatus.name() : "NOT_ASSESSED");
+        details.put("complianceScore", score);
+        details.put("minComplianceScore", minScore);
+        details.put("completenessPct", completeness);
+        details.put("riskClass", assessment.getRiskClass() != null ? assessment.getRiskClass().name() : null);
+
         if (overallStatus == MetricStatus.FAIL || "FAIL".equalsIgnoreCase(overallStatus != null ? overallStatus.name() : "")) {
-            auditWriter.append("ASSESSMENT_GATE_DENIED", versionId, "system",
-                    Map.of("reason", "assessment failed", "assessmentId", id));
-            throw new SwapDeniedException(versionId,
-                    "assessment " + id + " FAILED; see /governance/assessments/" + id + "/report");
+            return new GateResult(
+                    false, "DENIED",
+                    "assessment " + id + " FAILED; see /governance/assessments/" + id + "/report",
+                    "ASSESSMENT_GATE_DENIED",
+                    Map.of("reason", "assessment failed", "assessmentId", id),
+                    details
+            );
         }
 
-        // d. If assessment.getOverallStatus().equals("WARNING") AND gate.warningBlocks == true
         if ((overallStatus == MetricStatus.WARNING || "WARNING".equalsIgnoreCase(overallStatus != null ? overallStatus.name() : ""))
                 && gateProperties.getGate().isWarningBlocks()) {
-            auditWriter.append("ASSESSMENT_GATE_DENIED", versionId, "system",
-                    Map.of("reason", "assessment warning", "assessmentId", id));
-            throw new SwapDeniedException(versionId,
-                    "assessment " + id + " WARNING; see /governance/assessments/" + id + "/report");
+            return new GateResult(
+                    false, "DENIED",
+                    "assessment " + id + " WARNING; see /governance/assessments/" + id + "/report",
+                    "ASSESSMENT_GATE_DENIED",
+                    Map.of("reason", "assessment warning", "assessmentId", id),
+                    details
+            );
         }
 
-        // e. Query metric results for this assessment. Find any with:
-        //    provenance == NOT_ASSESSED AND severity == CRITICAL
+        if (assessment.getComplianceScore() == null || score < minScore) {
+            return new GateResult(
+                    false, "DENIED",
+                    String.format(Locale.US, "quality score %.1f%% is below minimum threshold %.1f%% for assessment %s", score, minScore, id),
+                    "ASSESSMENT_GATE_DENIED",
+                    Map.of("reason", "quality score below threshold", "assessmentId", id, "score", score, "minScore", minScore),
+                    details
+            );
+        }
+
         List<MetricResultEntity> results = metricResultRepo.findByAssessmentId(id);
         Map<String, MetricResultEntity> resultsByMetricId = results.stream()
                 .collect(Collectors.toMap(MetricResultEntity::getMetricId, r -> r, (r1, r2) -> r1));
 
-        // Read critical metric definitions inside isolated read-only transaction
         Map<String, String> criticalMetrics = txTemplate.execute(status -> {
             Map<String, String> map = new LinkedHashMap<>();
             FrameworkProfileEntity profile = profileRepo.findByCategoryAndActiveTrue(assessment.getCategory()).orElse(null);
@@ -106,19 +140,33 @@ public class AssessmentGate {
                 String metricName = entry.getValue();
                 MetricResultEntity r = resultsByMetricId.get(metricId);
                 if (r == null || r.getProvenance() == EvidenceProvenance.NOT_ASSESSED || r.getStatus() == MetricStatus.NOT_ASSESSED) {
-                    auditWriter.append("ASSESSMENT_GATE_DENIED", versionId, "system",
-                            Map.of("reason", "critical metric missing", "metricId", metricId));
-                    throw new SwapDeniedException(versionId,
-                            "critical metric missing: " + metricName +
-                                    "; submit evidence via POST /governance/assessments/" + id + "/evidence");
+                    return new GateResult(
+                            false, "DENIED",
+                            "critical metric missing: " + metricName + "; submit evidence via POST /governance/assessments/" + id + "/evidence",
+                            "ASSESSMENT_GATE_DENIED",
+                            Map.of("reason", "critical metric missing", "metricId", metricId),
+                            details
+                    );
                 }
             }
         }
 
-        // f. Otherwise -> APPROVED
-        double score = assessment.getComplianceScore() != null ? assessment.getComplianceScore() : 0.0;
-        double completeness = assessment.getCompletenessPct() != null ? assessment.getCompletenessPct() : 0.0;
-        auditWriter.append("ASSESSMENT_GATE_APPROVED", versionId, "system",
-                Map.of("assessmentId", id, "score", score, "completeness", completeness));
+        return new GateResult(
+                true, "APPROVED",
+                String.format(Locale.US, "Quality threshold satisfied (score=%.1f%% >= %.1f%%)", score, minScore),
+                "ASSESSMENT_GATE_APPROVED",
+                Map.of("assessmentId", id, "score", score, "completeness", completeness),
+                details
+        );
+    }
+
+    public void assertCanSwap(String versionId) {
+        GateResult res = evaluate(versionId);
+        if (res.auditEventType() != null) {
+            auditWriter.append(res.auditEventType(), versionId, "system", res.auditPayload());
+        }
+        if (!res.passed()) {
+            throw new SwapDeniedException(versionId, res.reason());
+        }
     }
 }

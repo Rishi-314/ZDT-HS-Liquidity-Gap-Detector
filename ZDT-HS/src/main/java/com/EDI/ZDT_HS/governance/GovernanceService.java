@@ -1,7 +1,13 @@
 package com.EDI.ZDT_HS.governance;
 
 import ai.onnxruntime.NodeInfo;
+import ai.onnxruntime.OnnxTensor;
+import ai.onnxruntime.OrtSession;
 import ai.onnxruntime.TensorInfo;
+import com.EDI.ZDT_HS.assessment.domain.ModelCategory;
+import com.EDI.ZDT_HS.assessment.repository.AssessmentRepository;
+import com.EDI.ZDT_HS.assessment.service.AssessmentEngine;
+import com.EDI.ZDT_HS.assessment.service.AssessmentService;
 import com.EDI.ZDT_HS.config.ZdtConfig;
 import com.EDI.ZDT_HS.domain.GovernanceStatus;
 import com.EDI.ZDT_HS.domain.GovernedVersionEntity;
@@ -11,16 +17,19 @@ import com.EDI.ZDT_HS.repository.GovernedVersionRepository;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
+import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -35,6 +44,9 @@ public class GovernanceService {
     private final NaiveVersionManager versionManager;
     private final ZdtConfig config;
     private final ObjectMapper mapper;
+    private AssessmentRepository assessmentRepo;
+    private AssessmentService assessmentService;
+    private AssessmentEngine assessmentEngine;
 
     public GovernanceService(
             GovernedVersionRepository repo,
@@ -47,6 +59,16 @@ public class GovernanceService {
         this.versionManager = versionManager;
         this.config = config;
         this.mapper = mapper;
+    }
+
+    @Autowired(required = false)
+    void setAssessmentComponents(
+            AssessmentRepository assessmentRepo,
+            AssessmentService assessmentService,
+            AssessmentEngine assessmentEngine) {
+        this.assessmentRepo = assessmentRepo;
+        this.assessmentService = assessmentService;
+        this.assessmentEngine = assessmentEngine;
     }
 
     @Transactional
@@ -135,17 +157,84 @@ public class GovernanceService {
             transition(entity, GovernanceStatus.REGISTERED, actor);
         }
 
-        boolean modelActiveAndLoaded = versionManager.getLoadedVersions().stream()
-                .anyMatch(mv -> mv.getVersionId().equals(versionId) && mv.isActive());
+        ModelVersion loadedMv = versionManager.getLoadedVersions().stream()
+                .filter(mv -> mv.getVersionId().equals(versionId) && mv.isActive())
+                .findFirst()
+                .orElse(null);
 
-        if (!modelActiveAndLoaded) {
-            transition(entity, GovernanceStatus.VALIDATION_FAILED, actor);
-            entity.setValidationStatus("FAILED");
-            entity.setValidationReport("{\"status\":\"FAILED\",\"reason\":\"Model not loaded in runtime\"}");
-            repo.saveAndFlush(entity);
-            audit.append("MODEL_VALIDATION_FAILED", versionId, actor,
-                Map.of("reason", "Model not loaded in runtime"));
-            return entity;
+        if (loadedMv == null || loadedMv.getSession() == null) {
+            return failValidation(entity, actor, "Model not loaded in runtime", false, false, false);
+        }
+
+        // Verify SHA-256 file integrity if expected hash and source path are present
+        boolean shaVerified = false;
+        if (entity.getSourcePath() != null && !entity.getSourcePath().isBlank()) {
+            Path srcPath = Paths.get(entity.getSourcePath());
+            if (!Files.isRegularFile(srcPath)) {
+                return failValidation(entity, actor, "Model file missing at " + entity.getSourcePath(), false, false, false);
+            }
+            try {
+                String actualSha = computeFileSha256(srcPath);
+                if (entity.getSha256() != null && !entity.getSha256().isBlank()
+                        && !entity.getSha256().equalsIgnoreCase(actualSha)) {
+                    return failValidation(entity, actor,
+                            "SHA-256 integrity mismatch (expected " + entity.getSha256() + ", got " + actualSha + ")",
+                            false, false, false);
+                }
+                if (entity.getSha256() == null || entity.getSha256().isBlank()) {
+                    entity.setSha256(actualSha);
+                }
+                shaVerified = true;
+            } catch (Exception e) {
+                return failValidation(entity, actor, "Failed computing SHA-256: " + e.getMessage(), false, false, false);
+            }
+        }
+
+        // Readiness & dry-run verification through lease-pinned session
+        boolean readinessVerified = false;
+        boolean dryRunVerified = false;
+        ModelVersion.Lease lease = null;
+        try {
+            lease = loadedMv.acquire();
+            OrtSession session = loadedMv.getSession();
+            Map<String, NodeInfo> inputsInfo = session.getInputInfo();
+            Map<String, NodeInfo> outputsInfo = session.getOutputInfo();
+            if (inputsInfo == null || inputsInfo.isEmpty() || outputsInfo == null || outputsInfo.isEmpty()) {
+                return failValidation(entity, actor, "Model session exposes empty input or output metadata", shaVerified, false, false);
+            }
+            if (entity.getInputShape() == null || entity.getInputShape().isBlank()) {
+                entity.setInputShape(extractShape(inputsInfo));
+            }
+            if (entity.getOutputShape() == null || entity.getOutputShape().isBlank()) {
+                entity.setOutputShape(extractShape(outputsInfo));
+            }
+            readinessVerified = true;
+
+            String inputName = inputsInfo.keySet().iterator().next();
+            NodeInfo firstInput = inputsInfo.get(inputName);
+            if (firstInput != null && firstInput.getInfo() instanceof TensorInfo ti) {
+                long[] rawShape = ti.getShape();
+                long[] concreteShape = new long[rawShape.length];
+                long total = 1L;
+                for (int i = 0; i < rawShape.length; i++) {
+                    concreteShape[i] = rawShape[i] <= 0 ? 1L : rawShape[i];
+                    total *= concreteShape[i];
+                }
+                int maxFloats = config.getModel() != null ? config.getModel().getMaxInputFloats() : 1_000_000;
+                if (total > 0 && total <= maxFloats) {
+                    float[] zeros = new float[(int) total];
+                    try (OnnxTensor tensor = OnnxTensor.createTensor(loadedMv.getEnvironment(), FloatBuffer.wrap(zeros), concreteShape);
+                         OrtSession.Result res = session.run(Collections.singletonMap(inputName, tensor))) {
+                        dryRunVerified = res.size() > 0;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            return failValidation(entity, actor, "Model readiness/dry-run check failed: " + e.getMessage(), shaVerified, readinessVerified, false);
+        } finally {
+            if (lease != null) {
+                lease.release();
+            }
         }
 
         transition(entity, GovernanceStatus.VALIDATED, actor);
@@ -157,6 +246,9 @@ public class GovernanceService {
         report.put("sourcePath", entity.getSourcePath());
         report.put("validatedBy", actor);
         report.put("validatedAt", Instant.now().toString());
+        report.put("sha256Verified", shaVerified);
+        report.put("readinessVerified", readinessVerified);
+        report.put("dryRunVerified", dryRunVerified);
         if (entity.getSha256() != null) report.put("sha256", entity.getSha256());
         if (entity.getInputShape() != null) report.put("inputShape", entity.getInputShape());
         if (entity.getOutputShape() != null) report.put("outputShape", entity.getOutputShape());
@@ -168,8 +260,34 @@ public class GovernanceService {
         }
 
         GovernedVersionEntity saved = repo.saveAndFlush(entity);
-        audit.append("MODEL_VALIDATED", versionId, actor, Map.of("status", "PASSED"));
+        audit.append("MODEL_VALIDATED", versionId, actor, Map.of(
+                "status", "PASSED",
+                "sha256Verified", shaVerified,
+                "readinessVerified", readinessVerified,
+                "dryRunVerified", dryRunVerified
+        ));
         return saved;
+    }
+
+    private GovernedVersionEntity failValidation(
+            GovernedVersionEntity entity, String actor, String reason,
+            boolean shaVerified, boolean readinessVerified, boolean dryRunVerified) {
+        transition(entity, GovernanceStatus.VALIDATION_FAILED, actor);
+        entity.setValidationStatus("FAILED");
+        Map<String, Object> report = new TreeMap<>();
+        report.put("status", "FAILED");
+        report.put("reason", reason);
+        report.put("sha256Verified", shaVerified);
+        report.put("readinessVerified", readinessVerified);
+        report.put("dryRunVerified", dryRunVerified);
+        try {
+            entity.setValidationReport(mapper.writeValueAsString(report));
+        } catch (Exception e) {
+            entity.setValidationReport("{\"status\":\"FAILED\",\"reason\":\"" + reason.replace("\"", "'") + "\"}");
+        }
+        repo.saveAndFlush(entity);
+        audit.append("MODEL_VALIDATION_FAILED", entity.getVersionId(), actor, Map.of("reason", reason));
+        return entity;
     }
 
     @Transactional
@@ -284,7 +402,22 @@ public class GovernanceService {
             "status", "APPROVED",
             "path", sourcePath != null ? sourcePath : ""
         ));
+        ensureBaselineAssessment(versionId);
         log.info("Bootstrapped model version {} as APPROVED", versionId);
+    }
+
+    private void ensureBaselineAssessment(String versionId) {
+        if (assessmentRepo == null || assessmentService == null || assessmentEngine == null) {
+            return;
+        }
+        try {
+            if (assessmentRepo.findTopByVersionIdOrderByStartedAtDesc(versionId).isEmpty()) {
+                var started = assessmentService.start(versionId, ModelCategory.OTHER, "bootstrap-baseline", "system:bootstrap");
+                assessmentEngine.evaluate(started.getId());
+            }
+        } catch (Exception e) {
+            log.warn("Could not run baseline assessment for bootstrapped version {}: {}", versionId, e.getMessage());
+        }
     }
 
     private void transition(
@@ -317,7 +450,7 @@ public class GovernanceService {
         return s.length() > 120 ? s.substring(0, 120) : s;
     }
 
-    private String computeFileSha256(Path file) throws Exception {
+    public static String computeFileSha256(Path file) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         try (InputStream is = Files.newInputStream(file)) {
             byte[] buffer = new byte[8192];

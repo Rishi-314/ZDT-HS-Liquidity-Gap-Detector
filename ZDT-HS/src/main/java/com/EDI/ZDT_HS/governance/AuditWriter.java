@@ -5,8 +5,11 @@ import com.EDI.ZDT_HS.repository.AuditEventRepository;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -21,16 +24,42 @@ public class AuditWriter {
 
     private final AuditEventRepository repo;
     private final ObjectMapper mapper;
+    private final TransactionTemplate txTemplate;
 
     public AuditWriter(AuditEventRepository repo, ObjectMapper mapper) {
+        this(repo, mapper, null);
+    }
+
+    @Autowired
+    public AuditWriter(
+            AuditEventRepository repo,
+            ObjectMapper mapper,
+            PlatformTransactionManager txManager) {
         this.repo = repo;
         this.mapper = mapper.rebuild()
             .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
             .build();
+        if (txManager != null) {
+            TransactionTemplate tt = new TransactionTemplate(txManager);
+            tt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.txTemplate = tt;
+        } else {
+            this.txTemplate = null;
+        }
     }
 
-    @Transactional
     public synchronized AuditEventEntity append(
+            String eventType, String versionId, String actor,
+            Map<String, Object> payload) {
+        if (txTemplate != null) {
+            // Execute and commit the transaction inside the synchronized block so concurrent
+            // writers (e.g., SelfHealingService daemon) never interleave seq/prevHash commits.
+            return txTemplate.execute(status -> appendInternal(eventType, versionId, actor, payload));
+        }
+        return appendInternal(eventType, versionId, actor, payload);
+    }
+
+    private AuditEventEntity appendInternal(
             String eventType, String versionId, String actor,
             Map<String, Object> payload) {
         try {

@@ -15,11 +15,15 @@ public class AssessmentGateProperties {
     public static class Gate {
         private boolean enabled = false;
         private boolean warningBlocks = false;
+        private double minComplianceScore = 70.0;
 
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
 
         public boolean isWarningBlocks() { return warningBlocks; }
         public void setWarningBlocks(boolean warningBlocks) { this.warningBlocks = warningBlocks; }
+
+        public double getMinComplianceScore() { return minComplianceScore; }
+        public void setMinComplianceScore(double minComplianceScore) { this.minComplianceScore = minComplianceScore; }
     }
 }
