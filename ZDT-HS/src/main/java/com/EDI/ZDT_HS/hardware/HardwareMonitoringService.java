@@ -36,11 +36,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -170,6 +172,44 @@ public class HardwareMonitoringService {
             Double predictedPostSwapPeakTempC
     ) {}
 
+    public record SelfHealingStatusView(
+            String selfHealingStatus,
+            String recoveryStatus,
+            boolean fallbackActive,
+            String restoreTargetVersionId,
+            String fallbackVersionId,
+            String lastEventSummary,
+            Long lastEventAtMs,
+            String detailOverride
+    ) {}
+
+    public interface SelfHealingStatusProvider {
+        SelfHealingStatusView currentStatus(Double cpuTempC, Boolean ramSufficient,
+                                            Double predictedPeakTempC, boolean tempProviderOnline,
+                                            boolean int8Available);
+    }
+
+    public record SwapAdmissionEvaluation(
+            String targetVersionId,
+            boolean allowed,
+            String status,
+            String reason,
+            Double cpuTempC,
+            Double heatingRateCPerSec,
+            Double predictedPostSwapPeakTempC,
+            double drainWindowSec,
+            long effectiveDrainDeadlineMs,
+            double cpuClockRatio,
+            long activeModelFileBytes,
+            long targetModelFileBytes,
+            long estimatedDualSessionRamBytes,
+            Long availableRamBytes,
+            Long availableRamHeadroomBytes,
+            Boolean ramSufficient,
+            boolean tempProviderOnline,
+            boolean selfHealingBypass
+    ) {}
+
     private record TempSample(long timestampMs, double tempC) {}
 
     private final NaiveVersionManager versionManager;
@@ -184,6 +224,15 @@ public class HardwareMonitoringService {
     private final Deque<HistoryPoint> historyBuffer = new ArrayDeque<>(HISTORY_CAPACITY);
     private final AtomicReference<Map<String, Object>> latestSnapshot = new AtomicReference<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final CopyOnWriteArrayList<Consumer<Map<String, Object>>> telemetryListeners = new CopyOnWriteArrayList<>();
+
+    private volatile SelfHealingStatusProvider selfHealingStatusProvider;
+    private volatile Long testAvailableRamBytesOverride = null;
+    private volatile Double testClockMhzOverride = null;
+    private volatile Double testMaxClockMhzOverride = null;
+    private volatile String testLhmUrlOverride = null;
+    private volatile Double latestEffectiveClockMhz = null;
+    private volatile Double latestEffectiveMaxClockMhz = null;
 
     private volatile LhmDiscovery latestLhmDiscovery = LhmDiscovery.unknown();
     private volatile LhmTempResult latestLhmReading = LhmTempResult.offline(
@@ -281,6 +330,50 @@ public class HardwareMonitoringService {
         }
     }
 
+    public void setSelfHealingStatusProvider(SelfHealingStatusProvider provider) {
+        this.selfHealingStatusProvider = provider;
+    }
+
+    public void addTelemetryListener(Consumer<Map<String, Object>> listener) {
+        if (listener != null) telemetryListeners.addIfAbsent(listener);
+    }
+
+    public void removeTelemetryListener(Consumer<Map<String, Object>> listener) {
+        telemetryListeners.remove(listener);
+    }
+
+    public void setTestAvailableRamBytesOverride(Long availableRamBytes) {
+        this.testAvailableRamBytesOverride = availableRamBytes;
+    }
+
+    public void setTestClockOverride(Double clockMhz, Double maxClockMhz) {
+        this.testClockMhzOverride = clockMhz;
+        this.testMaxClockMhzOverride = maxClockMhz;
+    }
+
+    public void setTestLhmUrlOverride(String url) {
+        this.testLhmUrlOverride = url;
+    }
+
+    public double getCurrentClockRatio() {
+        Double cur = testClockMhzOverride != null ? testClockMhzOverride : latestEffectiveClockMhz;
+        Double max = testMaxClockMhzOverride != null ? testMaxClockMhzOverride : latestEffectiveMaxClockMhz;
+        if (cur == null || max == null || max <= 0.0 || cur <= 0.0) {
+            return 1.0;
+        }
+        double raw = cur / max;
+        return round4(Math.max(0.25, Math.min(1.5, raw)));
+    }
+
+    public long getEffectiveDrainDeadlineMs() {
+        long base = zdtConfig.getModel() != null ? zdtConfig.getModel().getDrainDeadlineMs() : 5000L;
+        long minMs = zdtConfig.getHardware() != null ? zdtConfig.getHardware().getMinDrainDeadlineMs() : 2000L;
+        long maxMs = zdtConfig.getHardware() != null ? zdtConfig.getHardware().getMaxDrainDeadlineMs() : 20000L;
+        double ratio = getCurrentClockRatio();
+        long scaled = Math.round(base / ratio);
+        return Math.max(minMs, Math.min(maxMs, scaled));
+    }
+
     private void pollLibreHardwareMonitor() {
         if (!running.get()) return;
         long now = System.currentTimeMillis();
@@ -336,9 +429,15 @@ public class HardwareMonitoringService {
     List<String> buildCandidateLhmUrls(LhmDiscovery disc) {
         Set<String> urls = new LinkedHashSet<>();
 
-        String overrideUrl = System.getProperty("zdt.hardware.lhm-url");
+        String overrideUrl = testLhmUrlOverride;
+        if (overrideUrl == null || overrideUrl.isBlank()) {
+            overrideUrl = System.getProperty("zdt.hardware.lhm-url");
+        }
         if (overrideUrl == null || overrideUrl.isBlank()) {
             overrideUrl = System.getenv("ZDT_LHM_URL");
+        }
+        if ((overrideUrl == null || overrideUrl.isBlank()) && zdtConfig.getHardware() != null) {
+            overrideUrl = zdtConfig.getHardware().getLhmUrl();
         }
         if (overrideUrl != null && !overrideUrl.isBlank()) {
             String trimmed = overrideUrl.trim();
@@ -735,9 +834,18 @@ public class HardwareMonitoringService {
                 : (disc.configuredPort() != null ? disc.configuredPort() : DEFAULT_LHM_PORT));
         String effectiveUrl = lhm.activeUrl() != null ? lhm.activeUrl() : ("http://127.0.0.1:" + effectivePort + "/data.json");
 
-        Double effectiveClockMhz = lhm.lhmCpuClockMhz() != null ? lhm.lhmCpuClockMhz() : otherSensors.cpuClockMhz();
-        Double effectiveMaxClockMhz = lhm.lhmCpuMaxClockMhz() != null ? lhm.lhmCpuMaxClockMhz() : otherSensors.cpuMaxClockMhz();
-        String effectiveClockSource = lhm.lhmCpuClockMhz() != null ? "LibreHardwareMonitor (CPU Clock)" : otherSensors.clockSource();
+        Double effectiveClockMhz = testClockMhzOverride != null
+                ? testClockMhzOverride
+                : (lhm.lhmCpuClockMhz() != null ? lhm.lhmCpuClockMhz() : otherSensors.cpuClockMhz());
+        Double effectiveMaxClockMhz = testMaxClockMhzOverride != null
+                ? testMaxClockMhzOverride
+                : (lhm.lhmCpuMaxClockMhz() != null ? lhm.lhmCpuMaxClockMhz() : otherSensors.cpuMaxClockMhz());
+        String effectiveClockSource = testClockMhzOverride != null
+                ? "TestOverride"
+                : (lhm.lhmCpuClockMhz() != null ? "LibreHardwareMonitor (CPU Clock)" : otherSensors.clockSource());
+
+        latestEffectiveClockMhz = effectiveClockMhz;
+        latestEffectiveMaxClockMhz = effectiveMaxClockMhz;
 
         RawSensorReading combinedSensors = new RawSensorReading(
                 lhm.cpuTempC(),
@@ -782,10 +890,12 @@ public class HardwareMonitoringService {
             long free = sunOs.getFreeMemorySize();
             if (total > 0 && free >= 0) {
                 totalRamBytes = total;
-                availableRamBytes = free;
-                usedRamBytes = Math.max(0L, total - free);
+                availableRamBytes = testAvailableRamBytesOverride != null
+                        ? Math.max(0L, Math.min(total, testAvailableRamBytesOverride))
+                        : free;
+                usedRamBytes = Math.max(0L, total - availableRamBytes);
                 ramUsedPct = round2((usedRamBytes * 100.0) / total);
-                ramSource = "OperatingSystemMXBean";
+                ramSource = testAvailableRamBytesOverride != null ? "OperatingSystemMXBean (TestOverride)" : "OperatingSystemMXBean";
             }
         }
 
@@ -798,8 +908,8 @@ public class HardwareMonitoringService {
                 ? combinedSensors.processWorkingSetBytes()
                 : (jvmHeapUsed + jvmNonHeapUsed);
 
-        long drainDeadlineMs = zdtConfig.getModel() != null ? zdtConfig.getModel().getDrainDeadlineMs() : 5000L;
-        double drainWindowSec = drainDeadlineMs / 1000.0;
+        long effectiveDrainMs = getEffectiveDrainDeadlineMs();
+        double drainWindowSec = effectiveDrainMs / 1000.0;
 
         Map<String, Object> evaluated = evaluateSnapshot(
                 now,
@@ -843,7 +953,139 @@ public class HardwareMonitoringService {
             historyBuffer.addLast(point);
         }
 
+        for (Consumer<Map<String, Object>> listener : telemetryListeners) {
+            try {
+                listener.accept(evaluated);
+            } catch (Exception e) {
+                log.warn("Telemetry listener error: {}", e.getMessage());
+            }
+        }
+
         return evaluated;
+    }
+
+    @SuppressWarnings("unchecked")
+    public SwapAdmissionEvaluation evaluateSwapAdmission(String targetVersionId, boolean isSelfHealing) {
+        Map<String, Object> snap = latestSnapshot.get();
+        if (snap == null) {
+            snap = sampleOnce();
+        }
+
+        Map<String, Object> metrics = (Map<String, Object>) snap.get("metrics");
+        Map<String, Object> predictive = (Map<String, Object>) snap.get("predictive");
+        Map<String, Object> sources = (Map<String, Object>) snap.get("sensorSources");
+
+        Double cpuTempC = toDoubleOrNull(metrics.get("cpuTempC"));
+        Double heatingRate = toDoubleOrNull(metrics.get("heatingRateCPerSec"));
+        Long availableRam = toLongVal(metrics.get("availableRamBytes"));
+        long processBaseline = toLongVal(predictive.get("processBaselineBytes")) != null
+                ? toLongVal(predictive.get("processBaselineBytes")) : 0L;
+        long activeBytes = toLongVal(predictive.get("activeModelFileBytes")) != null
+                ? toLongVal(predictive.get("activeModelFileBytes")) : 0L;
+        long targetBytes = resolveModelFileBytes(targetVersionId, activeBytes);
+        long effectiveDrainMs = getEffectiveDrainDeadlineMs();
+        double drainWindowSec = effectiveDrainMs / 1000.0;
+        double clockRatio = getCurrentClockRatio();
+
+        Double predictedPeak = null;
+        if (cpuTempC != null) {
+            double slope = heatingRate != null ? Math.max(0.0, heatingRate) : 0.0;
+            predictedPeak = round2(cpuTempC + slope * drainWindowSec);
+        }
+
+        long activeSessionEst = activeBytes > 0 ? activeBytes : 0L;
+        long targetSessionEst = targetBytes > 0 ? targetBytes : activeSessionEst;
+        long dualSessionBytes = processBaseline + activeSessionEst + targetSessionEst;
+        long incrementalSwapBytes = Math.max(32L * 1024 * 1024L, activeSessionEst + targetSessionEst);
+        Long headroom = availableRam != null ? availableRam - incrementalSwapBytes : null;
+        Boolean ramSufficient = headroom != null ? headroom >= 0L : null;
+        boolean providerOnline = Boolean.TRUE.equals(sources.get("temperatureProviderOnline"));
+
+        double maxTemp = zdtConfig.getHardware() != null ? zdtConfig.getHardware().getNormalAdmissionMaxTempC() : NORMAL_ADMISSION_MAX_TEMP_C;
+        boolean failClosedOffline = zdtConfig.getHardware() != null && zdtConfig.getHardware().isFailClosedOnOfflineSensor();
+
+        boolean allowed;
+        String status;
+        String reason;
+
+        if (Boolean.FALSE.equals(ramSufficient)) {
+            if (isSelfHealing && targetBytes > 0 && targetBytes <= activeBytes) {
+                allowed = true;
+                status = "SELF_HEALING_BYPASS";
+                reason = "Authorized INT8 fallback reduces memory footprint during low RAM";
+            } else {
+                allowed = false;
+                status = "DENIED_RAM";
+                reason = String.format(Locale.US,
+                        "Insufficient RAM for dual-session swap (available=%d MB, required=%d MB)",
+                        availableRam != null ? availableRam / 1048576L : 0L,
+                        dualSessionBytes / 1048576L);
+            }
+        } else if (isSelfHealing) {
+            allowed = true;
+            status = "SELF_HEALING_BYPASS";
+            reason = "Authorized INT8 thermal/RAM self-healing fallback permitted";
+        } else if (cpuTempC != null && cpuTempC >= maxTemp) {
+            allowed = false;
+            status = "DENIED_THERMAL";
+            reason = String.format(Locale.US,
+                    "CPU temperature %.1f°C >= %.1f°C admission safety ceiling", cpuTempC, maxTemp);
+        } else if (predictedPeak != null && predictedPeak >= maxTemp) {
+            allowed = false;
+            status = "DENIED_PREDICTIVE_THERMAL";
+            reason = String.format(Locale.US,
+                    "Predicted post-swap peak %.1f°C >= %.1f°C admission limit (T=%.1f°C, dT/dt=%.2f°C/s, drain=%.1fs)",
+                    predictedPeak, maxTemp, cpuTempC, heatingRate != null ? heatingRate : 0.0, drainWindowSec);
+        } else if (cpuTempC == null && failClosedOffline) {
+            allowed = false;
+            status = "DENIED_SENSOR_OFFLINE";
+            reason = "Hardware thermal sensor offline and fail-closed mode enabled";
+        } else if (cpuTempC == null) {
+            allowed = true;
+            status = "ALLOWED_SENSOR_UNAVAILABLE";
+            reason = "RAM headroom sufficient; thermal sensor offline (graceful degradation)";
+        } else {
+            allowed = true;
+            status = "ALLOWED";
+            reason = String.format(Locale.US,
+                    "Thermal (%.1f°C, peak %.1f°C < %.1f°C) and dual-session RAM headroom OK",
+                    cpuTempC, predictedPeak != null ? predictedPeak : cpuTempC, maxTemp);
+        }
+
+        return new SwapAdmissionEvaluation(
+                targetVersionId, allowed, status, reason,
+                cpuTempC, heatingRate, predictedPeak,
+                drainWindowSec, effectiveDrainMs, clockRatio,
+                activeBytes, targetBytes, dualSessionBytes,
+                availableRam, headroom, ramSufficient,
+                providerOnline, isSelfHealing
+        );
+    }
+
+    private long resolveModelFileBytes(String versionId, long fallbackBytes) {
+        if (versionId != null) {
+            Collection<ModelVersion> loaded = versionManager.getLoadedVersions();
+            if (loaded != null) {
+                for (ModelVersion mv : loaded) {
+                    if (versionId.equals(mv.getVersionId()) && mv.getModelFileBytes() > 0) {
+                        return mv.getModelFileBytes();
+                    }
+                }
+            }
+            if (zdtConfig.getModels() != null && zdtConfig.getModels().containsKey(versionId)) {
+                long sz = safeFileSize(zdtConfig.getModels().get(versionId).getPath());
+                if (sz > 0) return sz;
+            }
+        }
+        return fallbackBytes;
+    }
+
+    private static Double toDoubleOrNull(Object val) {
+        return val instanceof Number n ? n.doubleValue() : null;
+    }
+
+    private static Long toLongVal(Object val) {
+        return val instanceof Number n ? n.longValue() : null;
     }
 
     Map<String, Object> evaluateSnapshot(
@@ -873,9 +1115,10 @@ public class HardwareMonitoringService {
                 ? modelInfo.activeModelFileBytes() * 2L
                 : (jvmHeapUsed + jvmNonHeapUsed);
         long estimatedDualSessionRamBytes = processBaselineBytes + singleSessionRamBytes;
+        long incrementalSwapRamBytes = Math.max(32L * 1024 * 1024L, singleSessionRamBytes);
 
         Long availableRamHeadroomBytes = availableRamBytes != null
-                ? availableRamBytes - estimatedDualSessionRamBytes
+                ? availableRamBytes - incrementalSwapRamBytes
                 : null;
         Boolean ramSufficient = availableRamHeadroomBytes != null
                 ? availableRamHeadroomBytes >= 0L
@@ -883,8 +1126,14 @@ public class HardwareMonitoringService {
 
         Boolean normalAdmissionAllowed;
         String admissionStatusText;
+        double maxAdmissionTemp = zdtConfig.getHardware() != null ? zdtConfig.getHardware().getNormalAdmissionMaxTempC() : NORMAL_ADMISSION_MAX_TEMP_C;
+        double selfHealingTemp = zdtConfig.getHardware() != null ? zdtConfig.getHardware().getSelfHealingTriggerTempC() : SELF_HEALING_TRIGGER_TEMP_C;
+        double restoreTemp = zdtConfig.getHardware() != null ? zdtConfig.getHardware().getRestoreFp32BelowTempC() : RESTORE_FP32_BELOW_TEMP_C;
+
         if (cpuTempC != null && ramSufficient != null) {
-            boolean allowed = cpuTempC < NORMAL_ADMISSION_MAX_TEMP_C && ramSufficient;
+            boolean tempOk = cpuTempC < maxAdmissionTemp
+                    && (predictedPostSwapPeakTempC == null || predictedPostSwapPeakTempC < maxAdmissionTemp);
+            boolean allowed = tempOk && ramSufficient;
             normalAdmissionAllowed = allowed;
             admissionStatusText = allowed ? "ALLOWED" : "DENIED";
         } else if (Boolean.FALSE.equals(ramSufficient)) {
@@ -897,10 +1146,13 @@ public class HardwareMonitoringService {
 
         Boolean selfHealingTriggered;
         if (cpuTempC != null && ramSufficient != null) {
-            selfHealingTriggered = cpuTempC >= SELF_HEALING_TRIGGER_TEMP_C || !ramSufficient;
+            selfHealingTriggered = cpuTempC >= selfHealingTemp
+                    || (predictedPostSwapPeakTempC != null && predictedPostSwapPeakTempC >= maxAdmissionTemp)
+                    || !ramSufficient;
         } else if (Boolean.FALSE.equals(ramSufficient)) {
             selfHealingTriggered = true;
-        } else if (cpuTempC != null && cpuTempC >= SELF_HEALING_TRIGGER_TEMP_C) {
+        } else if (cpuTempC != null && (cpuTempC >= selfHealingTemp
+                || (predictedPostSwapPeakTempC != null && predictedPostSwapPeakTempC >= maxAdmissionTemp))) {
             selfHealingTriggered = true;
         } else {
             selfHealingTriggered = null;
@@ -945,22 +1197,36 @@ public class HardwareMonitoringService {
             healthReason = String.format(Locale.US, "CPU %.1f°C (< %.0f°C) and sufficient RAM headroom", cpuTempC, NORMAL_ADMISSION_MAX_TEMP_C);
         }
 
+        SelfHealingStatusProvider provider = selfHealingStatusProvider;
+        SelfHealingStatusView healingView = provider != null
+                ? provider.currentStatus(cpuTempC, ramSufficient, predictedPostSwapPeakTempC,
+                sensors.tempProviderOnline(), modelInfo.int8ModelAvailable())
+                : null;
+
         String policyCondition;
         String policyDetail;
         if (cpuTempC == null || ramSufficient == null) {
             policyCondition = sensors.tempProviderOnline() ? "SENSOR_UNAVAILABLE" : "SENSOR_PROVIDER_OFFLINE";
             policyDetail = sensors.tempProviderOnline()
-                    ? "CPU temperature or RAM sensor unavailable; automatic FP32/INT8 lifecycle recovery is unavailable without modifying existing model-swapping logic."
-                    : "LibreHardwareMonitor is offline at " + sensors.tempProviderUrl() + ". Automatic FP32/INT8 lifecycle recovery is unavailable without modifying existing model-swapping logic.";
-        } else if (cpuTempC >= SELF_HEALING_TRIGGER_TEMP_C || !ramSufficient) {
+                    ? "CPU temperature or RAM sensor unavailable; thermal self-healing armed for RAM pressure while awaiting thermal reading."
+                    : "LibreHardwareMonitor is offline at " + sensors.tempProviderUrl() + ". Thermal self-healing awaits sensor connection; RAM gate remains active.";
+        } else if (cpuTempC >= selfHealingTemp || (predictedPostSwapPeakTempC != null && predictedPostSwapPeakTempC >= maxAdmissionTemp) || !ramSufficient) {
             policyCondition = "TRIGGER_SELF_HEALING";
-            policyDetail = "Threshold exceeded (>= 78°C or insufficient RAM). Switch to INT8 is UNAVAILABLE: no INT8 model registered and existing swap lifecycle is unmodified.";
-        } else if (cpuTempC < RESTORE_FP32_BELOW_TEMP_C && ramSufficient) {
+            policyDetail = modelInfo.int8ModelAvailable()
+                    ? (healingView != null && healingView.detailOverride() != null
+                        ? healingView.detailOverride()
+                        : "Threshold exceeded (>= 78°C, predicted peak >= 80°C, or insufficient RAM). Autonomous INT8 fallback active.")
+                    : "Threshold exceeded (>= 78°C or insufficient RAM). No INT8 fallback model registered.";
+        } else if (cpuTempC < restoreTemp && ramSufficient) {
             policyCondition = "RESTORE_FP32_ELIGIBLE";
-            policyDetail = "CPU < 68°C with sufficient RAM (FP32 restore criteria met). Automated restoration is UNAVAILABLE because lifecycle integration is disabled to keep existing code unmodified.";
+            policyDetail = healingView != null && healingView.detailOverride() != null
+                    ? healingView.detailOverride()
+                    : "CPU < 68°C with sufficient RAM. FP32 operating criteria met.";
         } else {
             policyCondition = "HYSTERESIS_HOLD";
-            policyDetail = "Temperature between 68°C and 78°C with sufficient RAM. Automated self-healing/recovery is UNAVAILABLE without modifying existing swap logic.";
+            policyDetail = healingView != null && healingView.detailOverride() != null
+                    ? healingView.detailOverride()
+                    : "Temperature in 68°C–78°C hysteresis band with sufficient RAM; holding current precision.";
         }
 
         String temperatureTrend = "N/A";
@@ -1039,6 +1305,13 @@ public class HardwareMonitoringService {
         sensorSources.put("ramSource", ramSource);
         sensorSources.put("pageFaultSource", sensors.pageFaultSource());
 
+        double clockRatio = 1.0;
+        if (sensors.cpuClockMhz() != null && sensors.cpuMaxClockMhz() != null
+                && sensors.cpuMaxClockMhz() > 0.0 && sensors.cpuClockMhz() > 0.0) {
+            clockRatio = round4(Math.max(0.25, Math.min(1.5, sensors.cpuClockMhz() / sensors.cpuMaxClockMhz())));
+        }
+        long effectiveDrainMs = Math.round(drainWindowSec * 1000.0);
+
         Map<String, Object> predictive = new LinkedHashMap<>();
         predictive.put("currentCpuTempC", cpuTempC);
         predictive.put("temperatureTrend", temperatureTrend);
@@ -1046,6 +1319,8 @@ public class HardwareMonitoringService {
         predictive.put("predictedPostSwapPeakTempC", predictedPostSwapPeakTempC);
         predictive.put("isPrediction", true);
         predictive.put("drainWindowSec", drainWindowSec);
+        predictive.put("effectiveDrainDeadlineMs", effectiveDrainMs);
+        predictive.put("cpuClockRatio", clockRatio);
         predictive.put("activeModelFileBytes", modelInfo.activeModelFileBytes());
         predictive.put("processBaselineBytes", processBaselineBytes);
         predictive.put("estimatedSingleSessionRamBytes", singleSessionRamBytes);
@@ -1053,13 +1328,16 @@ public class HardwareMonitoringService {
         predictive.put("availableRamHeadroomBytes", availableRamHeadroomBytes);
         predictive.put("ramSufficient", ramSufficient);
         predictive.put("predictionBasis", cpuTempC != null
-                ? String.format(Locale.US, "T_cur + max(dT/dt, 0) × %.1fs drain window; dual-session = process baseline + 2× model footprint", drainWindowSec)
+                ? String.format(Locale.US, "T_cur + max(dT/dt, 0) × %.1fs adaptive drain window (clock ratio %.2f); dual-session = process baseline + 2× model footprint", drainWindowSec, clockRatio)
                 : "Temperature prediction N/A (sensor unavailable); dual-session = process baseline + 2× model footprint");
 
         Map<String, Object> thresholds = new LinkedHashMap<>();
-        thresholds.put("normalAdmissionMaxTempC", NORMAL_ADMISSION_MAX_TEMP_C);
-        thresholds.put("selfHealingTriggerTempC", SELF_HEALING_TRIGGER_TEMP_C);
-        thresholds.put("restoreFp32BelowTempC", RESTORE_FP32_BELOW_TEMP_C);
+        thresholds.put("normalAdmissionMaxTempC", maxAdmissionTemp);
+        thresholds.put("selfHealingTriggerTempC", selfHealingTemp);
+        thresholds.put("restoreFp32BelowTempC", restoreTemp);
+
+        String shStatus = healingView != null ? healingView.selfHealingStatus() : "UNAVAILABLE";
+        String recStatus = healingView != null ? healingView.recoveryStatus() : "UNAVAILABLE";
 
         Map<String, Object> safety = new LinkedHashMap<>();
         safety.put("healthStatus", healthStatus);
@@ -1067,8 +1345,13 @@ public class HardwareMonitoringService {
         safety.put("normalAdmissionAllowed", normalAdmissionAllowed);
         safety.put("admissionStatusText", admissionStatusText);
         safety.put("selfHealingTriggered", selfHealingTriggered);
-        safety.put("selfHealingStatus", "UNAVAILABLE");
-        safety.put("recoveryStatus", "UNAVAILABLE");
+        safety.put("selfHealingStatus", shStatus);
+        safety.put("recoveryStatus", recStatus);
+        safety.put("fallbackActive", healingView != null && healingView.fallbackActive());
+        safety.put("restoreTargetVersionId", healingView != null ? healingView.restoreTargetVersionId() : null);
+        safety.put("fallbackVersionId", healingView != null ? healingView.fallbackVersionId() : null);
+        safety.put("lastHealingEvent", healingView != null ? healingView.lastEventSummary() : null);
+        safety.put("lastHealingEventAtMs", healingView != null ? healingView.lastEventAtMs() : null);
         safety.put("policyCondition", policyCondition);
         safety.put("policyDetail", policyDetail);
         safety.put("modelPrecision", modelInfo.modelPrecision());
