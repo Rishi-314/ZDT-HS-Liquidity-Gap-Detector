@@ -5,10 +5,12 @@ ZDT-HS is a Spring Boot and ONNX Runtime service for loading, validating, and sw
 Research documented in `findings/finding-T1-close-during-run-crash.md` found that force-closing an `OrtSession` while `session.run()` executes on another thread caused native crashes or hangs in 99–100% of approximately 1,400 trials. The validated terminate-then-close state machine had no failures across 200 harness trials; application tests measured a 965 ms mean abort latency.
 
 The system combines:
-1. **A Lease-Pinned Cooperative Retirement Protocol** using ONNX Runtime's `OrtSession.RunOptions.setTerminate(true)` and an asynchronous eviction watchdog with a bounded `QUARANTINED` fallback.
-2. **A Dual-Control Governance Gate & Cryptographic Audit Ledger** enforcing separation of duty and tamper-evident SHA-256 hash chaining across model lifecycle and swap events.
-3. **A Category-Aware Model Assessment & Risk Classification Engine** combining automated runtime evaluators (`COMPUTED`) with human/CI-attested metrics (`SUBMITTED`) to optionally gate hot swaps.
-4. **Empirical Crash-Reproduction Harnesses** (`CloseDuringRunHarness`, `CloseRaceHarness`, and PowerShell load/swap suites) quantifying native `OrtSession.close()` versus `run()` race conditions across model scales (`MNIST-12` at 26 KB and `ResNet-50` at approximately 102 MB).
+1. **A Lease-Pinned Cooperative Retirement Protocol** using ONNX Runtime's `OrtSession.RunOptions.setTerminate(true)` and an asynchronous eviction watchdog with adaptive drain deadlines and a bounded `QUARANTINED` fallback.
+2. **A Three-Gate Swap Admission Pipeline** enforcing Dual-Control Governance (`GovernanceGate`), Category-Aware Quality & Compliance Assessment (`AssessmentGate`), and Hardware Thermal/RAM Safety (`HardwareSafetyGate`).
+3. **Autonomous Thermal & RAM Self-Healing** (`SelfHealingService`) with hysteresis-controlled INT8 fallback (`v1-int8`, `liquidity-tcn-int8`) and automatic FP32 restoration.
+4. **Real-Time Liquidity Gap Detection & Spectral Routing** across `TCN`, `RNN`, `LSTM`, and `Hybrid` ONNX models with thermal fallback support.
+5. **A Tamper-Evident SHA-256 Audit Ledger** hash-chaining model lifecycle, validation, self-healing, and swap gate events.
+6. **Integrated Benchmarking & Empirical Harnesses** (`BenchmarkService` vs. `ConventionalHotSwapEngine`, `CloseDuringRunHarness`, `CloseRaceHarness`, and PowerShell suites).
 
 ---
 
@@ -18,10 +20,11 @@ The system combines:
 - [2. Core Subsystems & Architecture](#2-core-subsystems--architecture)
   - [2.1 Data & Inference Plane](#21-data--inference-plane)
   - [2.2 Lifecycle Management & Cooperative Cancellation](#22-lifecycle-management--cooperative-cancellation)
-  - [2.3 Dual-Gate Swap Admission Control](#23-dual-gate-swap-admission-control)
+  - [2.3 Three-Gate Swap Admission Control](#23-three-gate-swap-admission-control)
   - [2.4 Category-Aware Assessment & Risk Engine](#24-category-aware-assessment--risk-engine)
-  - [2.5 Tamper-Evident SHA-256 Audit Ledger](#25-tamper-evident-sha-256-audit-ledger)
-  - [2.6 Observability, Telemetry & Web Consoles](#26-observability-telemetry--web-consoles)
+  - [2.5 Hardware Monitoring & Autonomous Self-Healing](#25-hardware-monitoring--autonomous-self-healing)
+  - [2.6 Tamper-Evident SHA-256 Audit Ledger](#26-tamper-evident-sha-256-audit-ledger)
+  - [2.7 Observability, Benchmarking & Web Consoles](#27-observability-benchmarking--web-consoles)
 - [3. Persistence Schema](#3-persistence-schema)
 - [4. Empirical Evaluation & Findings Summary](#4-empirical-evaluation--findings-summary)
 - [5. Repository Structure](#5-repository-structure)
@@ -40,34 +43,37 @@ In-place model replacement patterns often assume that reference-counted wrappers
 ZDT-HS eliminates this native crash path with a **terminate-then-close** state machine and embeds the runtime in a governed, auditable deployment pipeline. Each loaded model version progresses through a thread-safe lifecycle managed by `NaiveVersionManager` and `ModelVersion`:
 
 ```
-                         +-----------------------------------+
-                         |        HTTP Clients / UI          |
-                         |  dashboard.html | assessment.html |
-                         +-----------------+-----------------+
-                                           |
-                       CorrelationIdFilter & RequestTrackingFilter
-                                           |
-          +--------------------------------+--------------------------------+
-          |                                |                                |
-          v                                v                                v
-+-------------------+           +--------------------+           +---------------------+
-| Inference Plane   |           | Admin & Lifecycle  |           | Governance & Assess |
-| /infer            |           | /admin/models/*    |           | /governance/*       |
-+---------+---------+           +---------+----------+           +----------+----------+
-          |                               |                                 |
-          | acquireCurrent()              | swapTo(versionId)               | evaluate / approve
-          v                               v                                 v
-+-------------------+           +--------------------+           +---------------------+
-| ModelVersion      |           | Dual Swap Gates    |           | AuditWriter (SHA256)|
-| Lease Refcounting |<----------+ 1. GovernanceGate  |<----------+ & JPA Persistence   |
-| & setTerminate()  |           | 2. AssessmentGate  |           | (H2 / PostgreSQL)   |
-+---------+---------+           +--------------------+           +---------------------+
-          |
+                         +----------------------------------------------------------------+
+                         |                        HTTP Clients / UI                       |
+                         |  index.html | dashboard.html | models.html | hardware.html     |
+                         |  benchmark.html | assessment.html                              |
+                         +-------------------------------+--------------------------------+
+                                                         |
+                                     CorrelationIdFilter & RequestTrackingFilter
+                                                         |
+          +----------------------------------------------+----------------------------------------------+
+          |                                              |                                              |
+          v                                              v                                              v
++-------------------+                          +--------------------+                          +---------------------+
+| Inference &       |                          | Admin & Lifecycle  |                          | Governance, Assess  |
+| Liquidity Plane   |                          | /admin/models/*    |                          | & Benchmark         |
+| /infer            |                          | /api/hardware/*    |                          | /governance/*       |
+| /api/liquidity/*  |                          |                    |                          | /api/benchmark/*    |
++---------+---------+                          +---------+----------+                          +----------+----------+
+          |                                              |                                                |
+          | acquireCurrent() / inferVersion()            | swapTo(versionId) / self-healing               | evaluate / approve
+          v                                              v                                                v
++-------------------+                          +--------------------+                          +---------------------+
+| ModelVersion      |                          | Three-Gate Checks  |                          | AuditWriter (SHA256)|
+| Lease Refcounting |<-------------------------+ 1. GovernanceGate  |<-------------------------+ & JPA Persistence   |
+| & setTerminate()  |                          | 2. AssessmentGate  |                          | (H2 / PostgreSQL)   |
++---------+---------+                          | 3. HardwareSafety  |                          +---------------------+
+          |                                    +--------------------+
           | Background Sweep (500 ms)
           v
 +-------------------+
 | Eviction Watchdog |---> Closes drained sessions (refcount == 0)
-| (NaiveVersionMgr) |---> Quarantines hung sessions past drain-deadline-ms
+| (NaiveVersionMgr) |---> Quarantines hung sessions past adaptive drain-deadline-ms
 +-------------------+
 ```
 
@@ -120,9 +126,9 @@ Key architectural mechanisms:
 - **Asynchronous History Writer:** Load and close database writes are offloaded to a dedicated `history-writer` daemon executor so persistence latency never blocks hot-swap cutovers.
 - **Crash Recovery:** On `@PostConstruct`, `ModelHistoryService.markAbandonedOnStartup()` flags unclosed records from a prior crashed JVM run as `ABANDONED_ON_RESTART`.
 
-### 2.3 Dual-Gate Swap Admission Control
+### 2.3 Three-Gate Swap Admission Control
 
-`NaiveVersionManager.swapTo(versionId)` enforces two sequential admission gates before updating `currentVersionId`:
+`NaiveVersionManager.swapTo(versionId)` enforces three sequential admission gates before updating `currentVersionId` (inspectable via `GET /admin/models/gates` or `GET /api/hardware/gates`):
 
 1. **`GovernanceGate.assertCanSwap(versionId)`:**
    - Looks up the version in `governed_versions`. (Unregistered versions pass through to preserve backward compatibility with legacy `/admin/models/load` workflows.)
@@ -136,19 +142,24 @@ Key architectural mechanisms:
          |
          +---> (re-validate resets to REGISTERED)
      ```
+   - **Validation (`GovernanceService.validate()`):** Verifies artifact SHA-256 integrity, ONNX session readiness, and executes a dry-run tensor inference check (`sha256Verified`, `readinessVerified`, `dryRunVerified`).
    - **Separation of Duty (Dual Control):** `GovernanceService.approve()` rejects self-approval (`registeredBy.equalsIgnoreCase(actor)`) with `409 Conflict`.
-   - **Startup Bootstrapping:** `ZdtHsApplication` loads models defined under `zdt.models.*` and invokes `GovernanceService.bootstrapLoadedVersions()`, auto-registering and approving them under actor `system:bootstrap` if absent.
+   - **Startup Bootstrapping:** `ZdtHsApplication` loads models defined under `zdt.models.*` and invokes `GovernanceService.bootstrapLoadedVersions()`, auto-registering/approving them under `system:bootstrap` and seeding a baseline assessment if none exists.
 
 2. **`AssessmentGate.assertCanSwap(versionId)`:**
-   - Disabled by default (`zdt.assessment.gate.enabled=false`) for zero-cost baseline benchmarking.
-   - When enabled, fetches the latest `AssessmentEntity` for `versionId` and denies the swap (`SwapDeniedException` + `ASSESSMENT_GATE_DENIED` audit event) if:
+   - Enabled by default (`zdt.assessment.gate.enabled=true`, `min-compliance-score=70.0`).
+   - Fetches the latest `AssessmentEntity` for `versionId` and denies the swap (`SwapDeniedException` + `ASSESSMENT_GATE_DENIED` audit event) if:
      - No assessment exists;
      - `overallStatus == FAIL`;
+     - `complianceScore < minComplianceScore`;
      - `overallStatus == WARNING` and `zdt.assessment.gate.warning-blocks=true`; or
      - Any metric with `MetricSeverity.CRITICAL` in the active category profile has `NOT_ASSESSED` provenance or status.
    - Otherwise records `ASSESSMENT_GATE_APPROVED` with score and completeness metadata.
 
-The assessment gate is orthogonal to governance: governance checks human approval, while assessment checks category-specific lifecycle evidence. A governed version still requires an assessment that meets the configured gate policy before a swap when the gate is enabled.
+3. **`HardwareSafetyGate.assertCanSwap(versionId, isSelfHealing)`:**
+   - Enabled by default (`zdt.hardware.gate-enabled=true`).
+   - Evaluates live CPU temperature, predicted post-swap peak temperature (`T_cur + max(dT/dt, 0) × drainWindowSec`), and dual-session RAM headroom (`processBaseline + 2 × modelFootprint`).
+   - Blocks normal FP32 swaps when temperature or predicted peak reaches `normal-admission-max-temp-c` (`80.0 °C`) or when dual-session RAM headroom is insufficient, while permitting thermal-mitigation self-healing swaps to INT8.
 
 ### 2.4 Category-Aware Assessment & Risk Engine
 
@@ -174,7 +185,17 @@ Implemented in `com.EDI.ZDT_HS.assessment`:
      - `MEDIUM`: `complianceScore < 70.0` or `completenessPct < 70.0`.
      - `LOW`: Otherwise.
 
-### 2.5 Tamper-Evident SHA-256 Audit Ledger
+### 2.5 Hardware Monitoring & Autonomous Self-Healing
+
+Implemented in `com.EDI.ZDT_HS.hardware` (`HardwareMonitoringService`, `HardwareSafetyGate`, `SelfHealingService`):
+- **Telemetry & Predictive Thermal/RAM Model:** Polls CPU temperature, CPU clock ratio, system/process RAM, and page faults (supporting LibreHardwareMonitor HTTP JSON or OS fallbacks) and streams updates via `/api/hardware/stream`.
+- **Adaptive Drain Deadline:** `NaiveVersionManager` scales its drain deadline between `min-drain-deadline-ms` (`2000` ms) and `max-drain-deadline-ms` (`20000` ms) based on the live CPU clock ratio.
+- **Hysteresis-Controlled Self-Healing (`SelfHealingService`):**
+  - **Fallback Trigger (`>= 78.0 °C` or predicted peak `>= 80.0 °C` or insufficient RAM):** Automatically switches active inference to INT8 (`v1-int8`) and routes `LiquidityMonitorService` to `liquidity-tcn-int8`.
+  - **Hysteresis Hold (`68.0 °C – 78.0 °C`):** Holds the INT8 fallback to prevent rapid oscillation.
+  - **Automatic Restoration (`< 68.0 °C` with sufficient RAM):** Restores the prior FP32 model and liquidity routing after `healing-cooldown-ms` (`3000` ms).
+
+### 2.6 Tamper-Evident SHA-256 Audit Ledger
 
 Implemented by `AuditWriter` and `AuditVerifier`:
 - Every governance, assessment, and gate decision is persisted sequentially to `audit_events` under a synchronized pessimistic database lock (`lockLatest()`).
@@ -187,12 +208,19 @@ $$\text{hash}_n = \text{SHA-256}(\text{prevHash}_{n-1} \parallel \text{seq}_n \p
 
 The ledger is **tamper-evident, not tamper-proof**: a privileged database administrator could rewrite the entire chain. Production deployments should anchor the head hash to an external immutable store.
 
-### 2.6 Observability, Telemetry & Web Consoles
+### 2.7 Observability, Benchmarking & Web Consoles
 
 - **Filters:** `CorrelationIdFilter` propagates/generates `X-Request-Id` into SLF4J MDC (`correlationId`) and response headers; `RequestTrackingFilter` maintains a 60-second rolling deque (capped at 20,000 entries) computing 1s/10s throughput, $p_{50}/p_{95}/p_{99}$ latencies (microseconds), and in-flight counts.
 - **Health & Metrics:** `ModelHealthIndicator` exposes loaded version states, active counts, and quarantined counts under `/actuator/health`. Micrometer exposes `model.load.count`, `model.swap.count`, `model.evict.count`, `model.quarantined.count`, and Prometheus metrics at `/actuator/prometheus`.
+- **Integrated Benchmarking Suite (`com.EDI.ZDT_HS.benchmark`):**
+  - Compares **ZDT-HS** (lease-pinned cooperative cancellation + three-gate admission) against **`ConventionalHotSwapEngine`** (direct `OrtSession.close()` during active traffic) across the liquidity models (`liquidity-tcn`, `liquidity-rnn`, `liquidity-lstm`, `liquidity-hybrid`) using isolated `LiquidityFeatureEngine` instances.
+  - Collects per-repetition throughput, $p_{50}/p_{95}/p_{99}$ latency, error rates, and swap durations via `BenchmarkMetricsCollector`, and exports `benchmark-report.json`, `benchmark-report.md`, `benchmark-comparison.csv`, and `benchmark-raw-repetitions.csv` via `BenchmarkReportWriter`.
 - **Web Consoles:**
-  - `dashboard.html` (`/dashboard.html`): Live operations dashboard displaying model lifecycle states, JVM heap/non-heap, OS working set (via PowerShell `Get-Process`), JVM Native Memory Tracking (`jcmd <pid> VM.native_memory summary`), Chart.js latency/memory plots, and traffic/swap controls.
+  - `index.html` (`/`): Unified navigation portal across all consoles.
+  - `dashboard.html` (`/dashboard.html`): Live operations dashboard displaying model lifecycle states, JVM heap/non-heap, OS working set, JVM Native Memory Tracking, adaptive drain deadline, self-healing status, and Chart.js plots.
+  - `models.html` (`/models.html`): Model registry, three-gate readiness inspection, cooperative retirement, and hot-swap controls.
+  - `hardware.html` (`/hardware.html`): Live thermal/RAM telemetry, predictive post-swap peak gauges, three-gate hardware status, and self-healing event log.
+  - `benchmark.html` (`/benchmark.html`): Interactive ZDT-HS vs. Conventional Hot-Swap benchmark runner, comparison charts, and report downloads.
   - `assessment.html` (`/assessment.html`): Model Governance & Assessment console for registering/approving models, triggering evaluations, submitting metric evidence, inspecting risk classifications/recommendations, and verifying the audit chain.
 
 ---
@@ -248,22 +276,25 @@ ZDT-HS/
         │   ├── java/com/EDI/ZDT_HS/
         │   │   ├── ZdtHsApplication.java
         │   │   ├── admin/             # AdminController (/admin/models/*)
+        │   │   ├── assessment/        # Assessment engine, API, evaluators and gate
+        │   │   ├── benchmark/         # BenchmarkController, BenchmarkService, ConventionalHotSwapEngine
         │   │   ├── config/            # ZdtConfig (@ConfigurationProperties)
         │   │   ├── dashboard/         # DashboardController (/api/dashboard/*)
         │   │   ├── domain/            # JPA entities and enums
         │   │   ├── error/             # GlobalExceptionHandler
         │   │   ├── governance/        # Governance services, gate, audit writer and verifier
+        │   │   ├── hardware/          # HardwareMonitoringService, HardwareSafetyGate, SelfHealingService
         │   │   ├── inference/         # InferenceController and service
         │   │   ├── lifecycle/         # ModelVersion, NaiveVersionManager, race harnesses
-        │   │   ├── observability/      # CorrelationIdFilter, RequestTrackingFilter, health indicator
-        │   │   ├── assessment/         # Assessment engine, API, evaluators and gate
-        │   │   ├── repository/         # Spring Data JPA repositories
-        │   │   └── service/            # ModelHistoryService
+        │   │   ├── liquidity/         # LiquidityFeatureEngine, LiquidityMonitorService, SpectralRouter
+        │   │   ├── observability/     # CorrelationIdFilter, RequestTrackingFilter, health indicator
+        │   │   ├── repository/        # Spring Data JPA repositories
+        │   │   └── service/           # ModelHistoryService
         │   └── resources/
         │       ├── application.yml
         │       ├── application-postgres.yml
-        │       ├── static/             # dashboard.html, assessment.html
-        │       └── models/             # Sample ONNX models, including ResNet-50 (~102 MB)
+        │       ├── static/            # index.html, dashboard.html, models.html, hardware.html, benchmark.html, assessment.html
+        │       └── models/            # Sample, ResNet-50, Liquidity (TCN/RNN/LSTM/Hybrid), and INT8 ONNX models
         └── test/
             ├── java/com/EDI/ZDT_HS/   # Unit and Spring Boot integration tests
             └── resources/
@@ -283,7 +314,9 @@ ZDT-HS/
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/admin/models/load?versionId={id}&path={path}` | Load an ONNX model into memory as standby (`ACTIVE`, not current). |
-| `POST` | `/admin/models/swap?versionId={id}` | Validate `GovernanceGate` and `AssessmentGate`, promote `{id}`, and evict prior version. |
+| `POST` | `/admin/models/swap?versionId={id}` | Validate all three gates (`GovernanceGate`, `AssessmentGate`, `HardwareSafetyGate`), promote `{id}`, and evict prior version. |
+| `POST` | `/admin/models/retire?versionId={id}` | Initiate cooperative retirement (`markForEviction()`) for a non-current model version. |
+| `GET` | `/admin/models/gates` | Evaluate and return three-gate admission status for a `versionId` or all loaded models. |
 | `GET` | `/admin/models/current` | Return current active `versionId`. |
 | `GET` | `/admin/models/history` | Return model load/close history from `model_versions`. |
 | `GET` | `/admin/models/swaps` | Return the 50 most recent swap records from `swap_events`. |
@@ -311,12 +344,34 @@ ZDT-HS/
 | `GET` | `/governance/assessments/{id}/report` | Fetch full hierarchical assessment report with recommendations and disclaimers. |
 | `GET` | `/governance/assessments/version/{versionId}` | List assessment summaries for a given `versionId`. |
 
+### Hardware Monitoring & Self-Healing (`/api/hardware`)
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/hardware/telemetry` | Current CPU temperature, clock ratio, RAM headroom, predicted post-swap peak, and safety policy state. |
+| `GET` | `/api/hardware/history` | Rolling history of hardware telemetry snapshots. |
+| `GET` | `/api/hardware/self-healing` | Self-healing status, active INT8 fallback state, and recent healing event history. |
+| `GET` | `/api/hardware/gates` | Three-gate evaluation for a `versionId` or all loaded versions. |
+| `GET` | `/api/hardware/stream` | Server-Sent Events (SSE) stream of live hardware telemetry. |
+
+### Benchmarking (`/api/benchmark`)
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/benchmark/run?async={bool}` | Run ZDT-HS vs. `ConventionalHotSwapEngine` benchmark (blocking or async). |
+| `GET` | `/api/benchmark/status` | Poll current benchmark execution status and progress. |
+| `GET` | `/api/benchmark/latest` | Retrieve the latest completed `BenchmarkReport`. |
+| `GET` | `/api/benchmark/history` | List recent benchmark runs. |
+| `GET` | `/api/benchmark/export/{runId}` | Export benchmark report as JSON, Markdown, or CSV (`?format=json\|md\|csv`). |
+
 ### Telemetry & Operations
 | Method | Endpoint | Description |
 |---|---|---|
+| `GET` | `/` (`index.html`) | Unified Navigation Portal. |
 | `GET` | `/dashboard.html` | Live Operations Dashboard UI. |
+| `GET` | `/models.html` | Model Registry, Three-Gate & Lifecycle Console UI. |
+| `GET` | `/hardware.html` | Hardware Thermal/RAM & Self-Healing Console UI. |
+| `GET` | `/benchmark.html` | ZDT-HS vs. Conventional Hot-Swap Benchmark UI. |
 | `GET` | `/assessment.html` | Model Governance & Assessment Console UI. |
-| `GET` | `/api/dashboard/state` | Current version, loaded version states, memory (JVM/WS/NMT), lifecycle counters. |
+| `GET` | `/api/dashboard/state` | Current version, loaded version states, memory (JVM/WS/NMT), adaptive drain deadline, self-healing status, and lifecycle counters. |
 | `GET` | `/api/dashboard/live` | Rolling 60s RPS, $p_{50}/p_{95}/p_{99}$ latencies, in-flight count, last 30 requests. |
 | `GET` | `/actuator/health` | Health status including custom `model` indicator (and `/liveness`, `/readiness`). |
 | `GET` | `/actuator/prometheus` | Prometheus metrics scrape endpoint. |
@@ -332,14 +387,14 @@ ZDT-HS/
 
 ### Key Configuration (`ZDT-HS/src/main/resources/application.yml`)
 - `server.port`: `8081` (`server.shutdown: graceful`)
-- `zdt.model.drain-deadline-ms`: `5000`
+- `zdt.model.drain-deadline-ms`: `5000` (base deadline; dynamically scaled between `min-drain-deadline-ms: 2000` and `max-drain-deadline-ms: 20000` by CPU clock ratio)
 - `zdt.model.watchdog-interval-ms`: `500`
 - `zdt.model.max-input-floats`: `1000000`
 - `zdt.model.max-request-bytes`: `20971520` (20 MiB)
 - `zdt.inference.request-timeout-ms`: `30000`
-- `zdt.assessment.gate.enabled`: `false` (set `true` to enforce assessment gate on `/admin/models/swap`)
-- `zdt.assessment.gate.warning-blocks`: `false`
-- `zdt.models`: Preloads `v1` (`src/main/resources/models/model-v1.onnx`) and `v2` (`src/main/resources/models/model-v2.onnx`)
+- `zdt.assessment.gate.enabled`: `true` (`warning-blocks: false`, `min-compliance-score: 70.0`)
+- `zdt.hardware.gate-enabled`: `true` (`normal-admission-max-temp-c: 80.0`, `self-healing-enabled: true`, `self-healing-trigger-temp-c: 78.0`, `restore-fp32-below-temp-c: 68.0`, `int8-fallback-version-id: v1-int8`, `liquidity-int8-version-id: liquidity-tcn-int8`)
+- `zdt.models`: Preloads `v2`, `v1`, `v1-int8`, `liquidity-rnn`, `liquidity-lstm`, `liquidity-hybrid`, `liquidity-tcn`, and `liquidity-tcn-int8`
 
 ### Build, Test & Run
 ```bash
