@@ -166,7 +166,9 @@
           <h1 class="page-title">Operations &amp; Native Memory Tracking</h1>
           <p class="page-desc">Live ONNX Runtime lease pinning, version lifecycle state machine, throughput, p50/p99 latency, and process memory telemetry.</p>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="badge badge-neutral" id="watchdogBadge">watchdog —</span>
+          <span class="badge badge-neutral" id="selfHealBadge">healing: —</span>
           <span class="badge badge-neutral" id="inFlightBadge">0 in-flight</span>
           <span class="badge badge-neutral" id="pidBadge">pid —</span>
           <span class="badge badge-neutral" id="uptimeBadge">uptime 0s</span>
@@ -622,6 +624,15 @@ function applyDashboardData(s, live, sample, fromCache = false) {
   const uptime = Math.floor((Date.now() - state.startedAt) / 1000);
   document.getElementById('uptimeBadge').textContent = 'uptime ' + formatUptime(uptime);
   document.getElementById('inFlightBadge').textContent = live ? `${live.inFlight} in-flight` : '0 in-flight';
+  if (s.effectiveDrainDeadlineMs != null) {
+    const ratio = s.cpuClockRatio != null ? Number(s.cpuClockRatio).toFixed(2) : '1.00';
+    document.getElementById('watchdogBadge').textContent = `watchdog ${s.effectiveDrainDeadlineMs}ms (${ratio}×)`;
+  }
+  const shBadge = document.getElementById('selfHealBadge');
+  if (s.selfHealing) {
+    shBadge.textContent = s.selfHealing.fallbackActive ? `INT8 fallback (${s.selfHealing.activeFallbackVersionId || 'int8'})` : 'FP32 nominal';
+    shBadge.className = 'badge ' + (s.selfHealing.fallbackActive ? 'WARNING' : 'PASS');
+  }
 
   document.getElementById('currentVersion').textContent = s.currentVersion || '—';
   const currentVersion = s.versions?.find(v => v.id === s.currentVersion);
@@ -771,11 +782,20 @@ async function doSwap(id) {
   const badge = document.getElementById('currentStateBadge');
   badge.textContent = 'ACTIVE';
   badge.className = 'badge ACTIVE';
-  const ok = await post(API.swap(id));
-  if (!ok) {
+  try {
+    const r = await fetch(API.swap(id), { method: 'POST' });
+    if (!r.ok) {
+      let msg = `HTTP ${r.status}`;
+      try { const j = await r.json(); msg = j.reason || j.message || msg; } catch (_) {}
+      throw new Error(msg);
+    }
+    log(`✓ swapped → ${id}`, 'ok');
+    ZDT.toast(`Swapped active version → ${id}`, 'ok');
+  } catch (e) {
     document.getElementById('currentVersion').textContent = prevVersion;
+    log(`✗ swap to ${id} denied: ${e.message}`, 'err');
+    ZDT.toast(`Swap to ${id} denied: ${e.message}`, 'err');
   }
-  ZDT.toast(ok ? `Swapped active version → ${id}` : `Swap to ${id} failed`, ok ? 'ok' : 'err');
   refresh();
 }
 

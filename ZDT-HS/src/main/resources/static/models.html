@@ -133,8 +133,11 @@
       <section class="section">
         <div class="panel panel-flush">
           <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
-            <div class="panel-title">Active Runtime ONNX Sessions</div>
-            <span class="panel-meta" id="runtimeCountMeta">0 loaded</span>
+            <div class="panel-title">Active Runtime ONNX Sessions &amp; Three-Gate Readiness</div>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="panel-meta" id="watchdogMeta">watchdog 5000 ms (1.00×)</span>
+              <span class="panel-meta" id="runtimeCountMeta">0 loaded</span>
+            </div>
           </div>
           <div class="table-wrap">
             <table>
@@ -144,11 +147,14 @@
                   <th>Instance</th>
                   <th>Lifecycle State</th>
                   <th>Active Leases</th>
+                  <th>Gate 1 (Gov)</th>
+                  <th>Gate 2 (Qual)</th>
+                  <th>Gate 3 (HW)</th>
                   <th style="text-align:right;">Action</th>
                 </tr>
               </thead>
               <tbody id="runtimeVersionsBody">
-                <tr><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td></tr>
+                <tr><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td></tr>
               </tbody>
             </table>
           </div>
@@ -163,6 +169,7 @@
 const esc = ZDT.esc;
 let govVersions = [];
 let runtimeState = null;
+let gatesByVersion = {};
 let modelsRefreshInFlight = false;
 
 function applyGovData(gov, fromCache) {
@@ -180,6 +187,10 @@ function applyRuntimeData(rt, fromCache) {
   }
   document.getElementById('mmActiveSlot').textContent = rt.currentVersion || '—';
   document.getElementById('mmLoaded').textContent = (rt.versions || []).length;
+  if (rt.effectiveDrainDeadlineMs != null) {
+    const ratio = rt.cpuClockRatio != null ? Number(rt.cpuClockRatio).toFixed(2) : '1.00';
+    document.getElementById('watchdogMeta').textContent = `watchdog ${rt.effectiveDrainDeadlineMs} ms (${ratio}×)`;
+  }
   renderRuntimeTable(rt.versions || [], rt.currentVersion);
 }
 
@@ -189,7 +200,14 @@ async function refreshAll() {
   try {
     await Promise.all([
       ZDT.fetchCached('models_gov', '/governance/versions', (gov, c) => applyGovData(gov, c)),
-      ZDT.fetchCached('models_rt', '/api/dashboard/state', (rt, c) => applyRuntimeData(rt, c))
+      ZDT.fetchCached('models_rt', '/api/dashboard/state', (rt, c) => applyRuntimeData(rt, c)),
+      ZDT.fetchJson('/admin/models/gates').then(gates => {
+        gatesByVersion = {};
+        if (Array.isArray(gates)) {
+          gates.forEach(g => { gatesByVersion[g.versionId] = g; });
+        }
+        if (runtimeState) renderRuntimeTable(runtimeState.versions || [], runtimeState.currentVersion);
+      }).catch(() => {})
     ]);
   } catch (e) {
     ZDT.setConnection('err', 'offline');
@@ -237,19 +255,28 @@ function renderRuntimeTable(versions, currentId) {
   document.getElementById('runtimeCountMeta').textContent = `${versions.length} loaded`;
   const tbody = document.getElementById('runtimeVersionsBody');
   if (!versions.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="text-muted" style="text-align:center; padding:24px;">No active runtime sessions</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="text-muted" style="text-align:center; padding:24px;">No active runtime sessions</td></tr>';
     return;
   }
+  const gateCell = (g) => {
+    if (!g) return '<span class="badge badge-neutral">—</span>';
+    return `<span class="badge ${g.passed ? 'PASS' : 'CRITICAL'}" title="${esc(g.reason || '')}">${esc(g.status || '—')}</span>`;
+  };
   tbody.innerHTML = versions.map(v => {
     const isCur = v.id === currentId;
+    const g = gatesByVersion[v.id] || {};
     return `
       <tr>
         <td class="mono" style="font-weight:600;">${esc(v.id)} ${isCur ? '<span class="badge ROUTED" style="margin-left:6px;">CURRENT</span>' : ''}</td>
         <td class="mono text-secondary">${esc(v.instance)}</td>
         <td><span class="badge ${esc(v.state)}">${esc(v.state)}</span></td>
         <td class="mono">${v.activeRequests || 0}</td>
-        <td style="text-align:right;">
+        <td>${gateCell(g.gate1Governance)}</td>
+        <td>${gateCell(g.gate2Quality)}</td>
+        <td>${gateCell(g.gate3Hardware)}</td>
+        <td style="text-align:right; white-space:nowrap;">
           <button type="button" class="btn-xs btn-primary" ${isCur ? 'disabled' : ''} onclick="swapVer('${esc(v.id)}')">Swap Active</button>
+          <button type="button" class="btn-xs btn-danger" ${isCur ? 'disabled' : ''} onclick="retireVer('${esc(v.id)}')">Retire</button>
         </td>
       </tr>`;
   }).join('');
@@ -289,11 +316,15 @@ async function validateVer(id) {
 
 async function approveVer(id) {
   const row = govVersions.find(v => v.versionId === id);
+  const regActor = row && row.registeredBy ? row.registeredBy : '';
+  const defaultApprover = regActor.toLowerCase() === 'reviewer' ? 'lead-reviewer' : 'reviewer';
+  const actor = window.prompt(`Two-person approval for ${id} (must differ from registrant "${regActor || 'unknown'}"):`, defaultApprover);
+  if (!actor || !actor.trim()) return;
   const prev = row ? row.status : null;
   if (row) { row.status = 'APPROVED'; document.getElementById('mmApproved').textContent = govVersions.filter(v => v.status === 'APPROVED').length; renderVersionsTable(); }
   try {
-    await ZDT.fetchJson(`/governance/versions/${encodeURIComponent(id)}/approve?actor=web-console&comment=approved-via-console`, { method: 'POST' });
-    ZDT.toast(`Approved ${id}`, 'ok');
+    await ZDT.fetchJson(`/governance/versions/${encodeURIComponent(id)}/approve?actor=${encodeURIComponent(actor.trim())}&comment=approved-via-console`, { method: 'POST' });
+    ZDT.toast(`Approved ${id} by ${actor.trim()}`, 'ok');
     refreshAll();
   } catch (err) {
     if (row && prev) { row.status = prev; renderVersionsTable(); }
@@ -340,13 +371,34 @@ async function swapVer(id) {
   if (runtimeState) renderRuntimeTable(runtimeState.versions || [], id);
   try {
     const res = await fetch(`/admin/models/swap?versionId=${encodeURIComponent(id)}`, { method: 'POST' });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) {
+      let msg = await res.text();
+      try { const j = JSON.parse(msg); msg = j.reason || j.message || msg; } catch (_) {}
+      throw new Error(msg);
+    }
     ZDT.toast(`Swapped active version to ${id}`, 'ok');
     refreshAll();
   } catch (err) {
     document.getElementById('mmActiveSlot').textContent = prevId;
     if (runtimeState) renderRuntimeTable(runtimeState.versions || [], prevId);
-    ZDT.toast('Swap failed: ' + err.message, 'err');
+    ZDT.toast('Swap denied: ' + err.message, 'err');
+  }
+}
+
+async function retireVer(id) {
+  const ok = await ZDT.confirm({
+    title: `Retire ${id}?`,
+    message: `Initiates cooperative retirement (DRAINING -> TERMINATING -> CLOSED/QUARANTINED) for standby version ${id}.`,
+    confirmText: 'Retire Version',
+    danger: true
+  });
+  if (!ok) return;
+  try {
+    await ZDT.fetchJson(`/admin/models/retire?versionId=${encodeURIComponent(id)}`, { method: 'POST' });
+    ZDT.toast(`Cooperative retirement initiated for ${id}`, 'warn');
+    refreshAll();
+  } catch (err) {
+    ZDT.toast('Retire failed: ' + err.message, 'err');
   }
 }
 

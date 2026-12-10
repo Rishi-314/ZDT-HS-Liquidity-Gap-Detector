@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZDT-HS · Before vs After Benchmark</title>
+<link rel="stylesheet" href="/css/zdt-design.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  .cfg-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
+    gap: 10px;
+    align-items: end;
+  }
+  .field-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .field-wrap label {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+  .bench-status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-2);
+    border: 1px solid var(--border-subtle);
+    margin-top: 12px;
+  }
+  .notes-box {
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: rgba(59, 130, 246, 0.06);
+    border: 1px solid var(--accent-border);
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  @media (max-width: 1100px) {
+    .cfg-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .cfg-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="appSidebar"></aside>
+  <div class="main-wrapper">
+    <header class="topbar" id="appTopbar"></header>
+
+    <main class="page-content">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Before vs After ZDT-HS Performance Benchmark</h1>
+          <p class="page-desc">Controlled Liquidity Gap Detector hot-swap experiment comparing conventional stop-the-world model switching against the full ZDT-HS pipeline.</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <select id="savedRunsSelect" onchange="loadSelectedRun()" aria-label="Saved benchmark runs" style="min-width:210px;">
+            <option value="">Latest Run</option>
+          </select>
+          <a id="downloadCsvLink" class="icon-btn" href="#" style="text-decoration:none; display:none;">Download CSV</a>
+        </div>
+      </div>
+
+      <!-- LAUNCHER -->
+      <section class="section">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Benchmark Experiment Configuration (Identical Workload for Phase 1 &amp; Phase 2)</div>
+            <span class="panel-meta">Models: TCN · RNN · LSTM · HYBRID · TCN-INT8</span>
+          </div>
+          <form onsubmit="startBenchmark(event)" class="cfg-grid">
+            <div class="field-wrap">
+              <label for="cfgReps">Repetitions</label>
+              <input id="cfgReps" type="number" min="1" max="10" value="3">
+            </div>
+            <div class="field-wrap">
+              <label for="cfgDuration">Phase Duration (ms)</label>
+              <input id="cfgDuration" type="number" min="1000" max="30000" step="500" value="3000">
+            </div>
+            <div class="field-wrap">
+              <label for="cfgConc">Concurrency</label>
+              <input id="cfgConc" type="number" min="1" max="16" value="4">
+            </div>
+            <div class="field-wrap">
+              <label for="cfgSwaps">Swaps / Rep</label>
+              <input id="cfgSwaps" type="number" min="1" max="12" value="4">
+            </div>
+            <div class="field-wrap">
+              <label for="cfgTimeout">SLA Timeout (ms)</label>
+              <input id="cfgTimeout" type="number" min="5" max="5000" value="20">
+            </div>
+            <div class="field-wrap">
+              <label for="cfgInt8">INT8 Probe</label>
+              <select id="cfgInt8">
+                <option value="true" selected>Enabled</option>
+                <option value="false">Disabled</option>
+              </select>
+            </div>
+            <button type="submit" class="btn-primary" id="runBenchBtn">Run Before vs After</button>
+          </form>
+
+          <div class="bench-status-bar">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="badge badge-neutral" id="benchPhaseBadge">IDLE</span>
+              <span class="mono" id="benchStepText" style="font-size:12px;">Ready to execute controlled benchmark</span>
+            </div>
+            <span class="mono text-muted" id="benchRunMeta" style="font-size:11.5px;">—</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- HERO KPI DELTAS -->
+      <section class="section">
+        <div class="kpi-grid-4">
+          <div class="kpi-card highlight">
+            <div class="kpi-top"><span class="kpi-label">P99 Latency (Before &rarr; After)</span></div>
+            <div class="kpi-value" id="kpiP99">—</div>
+            <div class="kpi-sub" id="kpiP99Sub">Lower is better</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Swap Duration (Before &rarr; After)</span></div>
+            <div class="kpi-value text-accent" id="kpiSwap">—</div>
+            <div class="kpi-sub" id="kpiSwapSub">Lower is better</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Inference Downtime</span></div>
+            <div class="kpi-value text-green" id="kpiDowntime">—</div>
+            <div class="kpi-sub" id="kpiDowntimeSub">Lower is better</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Failed Requests</span></div>
+            <div class="kpi-value text-purple" id="kpiFailed">—</div>
+            <div class="kpi-sub" id="kpiFailedSub">Lower is better</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHARTS -->
+      <div class="grid-3 section">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Latency Comparison (ms)</div>
+            <span class="panel-meta">Lower is better</span>
+          </div>
+          <div class="chart-container sm">
+            <canvas id="latencyCompareChart"></canvas>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Swap Duration &amp; Downtime (ms)</div>
+            <span class="panel-meta">Lower is better</span>
+          </div>
+          <div class="chart-container sm">
+            <canvas id="swapDowntimeChart"></canvas>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Memory Consumption Profile (MB)</div>
+            <span class="panel-meta">Before / During / After / Peak</span>
+          </div>
+          <div class="chart-container sm">
+            <canvas id="memoryCompareChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- COMPARISON TABLE + ZDT OVERHEAD -->
+      <div class="grid-2-wide section">
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">Before vs After Comparison Table (Mean &plusmn; StdDev)</div>
+            <span class="panel-meta" id="cmpRunIdMeta">—</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th>Direction</th>
+                  <th>Before ZDT-HS</th>
+                  <th>After ZDT-HS</th>
+                  <th>Improvement</th>
+                </tr>
+              </thead>
+              <tbody id="comparisonBody">
+                <tr><td colspan="5" class="mono text-muted" style="text-align:center; padding:24px;">No benchmark run loaded yet — click "Run Before vs After"</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Phase 2 ZDT-HS Pipeline Breakdown</div>
+            <span class="badge badge-neutral" id="auditVerifyBadge">—</span>
+          </div>
+          <div id="zdtBreakdownRows">
+            <div class="kv-row"><span class="kv-k">Gate Evaluation Time</span><span class="kv-v" id="ovGate">—</span></div>
+            <div class="kv-row"><span class="kv-k">Predictive Admission Overhead</span><span class="kv-v" id="ovPred">—</span></div>
+            <div class="kv-row"><span class="kv-k">Onboarding &amp; Governance</span><span class="kv-v" id="ovGov">—</span></div>
+            <div class="kv-row"><span class="kv-k">Audit Chain Verification</span><span class="kv-v" id="ovAudit">—</span></div>
+            <div class="kv-row"><span class="kv-k">Cooperative Retirement Duration</span><span class="kv-v" id="ovRetire">—</span></div>
+            <div class="kv-row"><span class="kv-k">Adaptive Watchdog Deadline</span><span class="kv-v" id="ovWatchdog">—</span></div>
+            <div class="kv-row"><span class="kv-k">INT8 Fallback Transition</span><span class="kv-v" id="ovFallback">—</span></div>
+            <div class="kv-row"><span class="kv-k">FP32 Restoration Time</span><span class="kv-v" id="ovRestore">—</span></div>
+            <div class="kv-row"><span class="kv-k">Prediction Integrity (100% Valid)</span><span class="kv-v" id="ovPredValid">—</span></div>
+          </div>
+          <div class="notes-box" id="benchNotesBox" style="margin-top:12px;">
+            Methodology notes will appear after running a benchmark.
+          </div>
+        </div>
+      </div>
+
+      <!-- PER-REPETITION RAW TABLE -->
+      <section class="section">
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">Per-Repetition Raw Measurements</div>
+            <span class="panel-meta" id="rawCountMeta">0 repetitions</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Phase</th>
+                  <th>Rep</th>
+                  <th>Reqs (OK / Fail)</th>
+                  <th>Throughput</th>
+                  <th>Avg / P50 / P95 / P99 (ms)</th>
+                  <th>Load / Swap (ms)</th>
+                  <th>Downtime (ms)</th>
+                  <th>Mem B / D / A / Peak (MB)</th>
+                </tr>
+              </thead>
+              <tbody id="rawRepsBody">
+                <tr><td colspan="8" class="mono text-muted" style="text-align:center; padding:20px;">No repetitions yet</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="/js/zdt-ui.js"></script>
+<script>
+const esc = ZDT.esc;
+let latChart, swapChart, memChart;
+let pollTimer = null;
+
+function initCharts() {
+  const latOpts = ZDT.chartOptions();
+  latOpts.scales.y.ticks.callback = v => v + ' ms';
+  latChart = new Chart(document.getElementById('latencyCompareChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Avg', 'P50', 'P95', 'P99'],
+      datasets: [
+        { label: 'Before ZDT-HS', data: [0, 0, 0, 0], backgroundColor: 'rgba(239,68,68,0.65)', borderColor: '#EF4444', borderWidth: 1 },
+        { label: 'After ZDT-HS', data: [0, 0, 0, 0], backgroundColor: 'rgba(16,185,129,0.65)', borderColor: '#10B981', borderWidth: 1 }
+      ]
+    },
+    options: latOpts
+  });
+
+  const swapOpts = ZDT.chartOptions();
+  swapOpts.scales.y.ticks.callback = v => v + ' ms';
+  swapChart = new Chart(document.getElementById('swapDowntimeChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Model Swap Duration', 'Inference Downtime', 'Model Load Time'],
+      datasets: [
+        { label: 'Before ZDT-HS', data: [0, 0, 0], backgroundColor: 'rgba(245,158,11,0.65)', borderColor: '#F59E0B', borderWidth: 1 },
+        { label: 'After ZDT-HS', data: [0, 0, 0], backgroundColor: 'rgba(59,130,246,0.65)', borderColor: '#3B82F6', borderWidth: 1 }
+      ]
+    },
+    options: swapOpts
+  });
+
+  const memOpts = ZDT.chartOptions();
+  memOpts.scales.y.beginAtZero = false;
+  memOpts.scales.y.ticks.callback = v => v + ' MB';
+  memChart = new Chart(document.getElementById('memoryCompareChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Before Swap', 'During Swap', 'After Swap', 'Peak RAM'],
+      datasets: [
+        { label: 'Before ZDT-HS', data: [0, 0, 0, 0], backgroundColor: 'rgba(139,92,246,0.55)', borderColor: '#8B5CF6', borderWidth: 1 },
+        { label: 'After ZDT-HS', data: [0, 0, 0, 0], backgroundColor: 'rgba(16,185,129,0.55)', borderColor: '#10B981', borderWidth: 1 }
+      ]
+    },
+    options: memOpts
+  });
+}
+
+function fmtMean(agg, unit, decimals = 2) {
+  if (!agg || agg.mean == null) return 'N/A';
+  return `${Number(agg.mean).toFixed(decimals)} ${unit}`;
+}
+
+function renderReport(rep) {
+  if (!rep || rep.available === false || !rep.comparisonTable) return;
+  const b = rep.beforeSummary || {};
+  const a = rep.afterSummary || {};
+
+  document.getElementById('cmpRunIdMeta').textContent = rep.runId;
+  document.getElementById('benchRunMeta').textContent =
+    `${rep.runId} · ${rep.config.repetitions} reps · ${rep.config.durationMs}ms · ${rep.config.concurrency} workers`;
+
+  const csvLink = document.getElementById('downloadCsvLink');
+  csvLink.href = `/api/benchmark/runs/${encodeURIComponent(rep.runId)}/csv`;
+  csvLink.style.display = 'inline-flex';
+
+  const rowMap = {};
+  (rep.comparisonTable || []).forEach(r => { rowMap[r.metricKey] = r; });
+
+  document.getElementById('kpiP99').textContent = `${fmtMean(b.p99LatencyMs, 'ms', 2)} → ${fmtMean(a.p99LatencyMs, 'ms', 2)}`;
+  document.getElementById('kpiP99Sub').textContent = rowMap.p99LatencyMs ? rowMap.p99LatencyMs.improvementText : 'Lower is better';
+
+  document.getElementById('kpiSwap').textContent = `${fmtMean(b.avgSwapDurationMs, 'ms', 2)} → ${fmtMean(a.avgSwapDurationMs, 'ms', 2)}`;
+  document.getElementById('kpiSwapSub').textContent = rowMap.avgSwapDurationMs ? rowMap.avgSwapDurationMs.improvementText : 'Lower is better';
+
+  document.getElementById('kpiDowntime').textContent = `${fmtMean(b.inferenceDowntimeMs, 'ms', 1)} → ${fmtMean(a.inferenceDowntimeMs, 'ms', 1)}`;
+  document.getElementById('kpiDowntimeSub').textContent = rowMap.inferenceDowntimeMs ? rowMap.inferenceDowntimeMs.improvementText : 'Lower is better';
+
+  document.getElementById('kpiFailed').textContent = `${fmtMean(b.failedRequests, '', 1)} → ${fmtMean(a.failedRequests, '', 1)}`;
+  document.getElementById('kpiFailedSub').textContent = rowMap.failedRequests ? rowMap.failedRequests.improvementText : 'Lower is better';
+
+  // Charts
+  latChart.data.datasets[0].data = [b.avgLatencyMs?.mean || 0, b.p50LatencyMs?.mean || 0, b.p95LatencyMs?.mean || 0, b.p99LatencyMs?.mean || 0];
+  latChart.data.datasets[1].data = [a.avgLatencyMs?.mean || 0, a.p50LatencyMs?.mean || 0, a.p95LatencyMs?.mean || 0, a.p99LatencyMs?.mean || 0];
+  latChart.update();
+
+  swapChart.data.datasets[0].data = [b.avgSwapDurationMs?.mean || 0, b.inferenceDowntimeMs?.mean || 0, b.avgModelLoadMs?.mean || 0];
+  swapChart.data.datasets[1].data = [a.avgSwapDurationMs?.mean || 0, a.inferenceDowntimeMs?.mean || 0, a.avgModelLoadMs?.mean || 0];
+  swapChart.update();
+
+  memChart.data.datasets[0].data = [b.memoryBeforeMb?.mean || 0, b.memoryDuringMb?.mean || 0, b.memoryAfterMb?.mean || 0, b.peakRamMb?.mean || 0];
+  memChart.data.datasets[1].data = [a.memoryBeforeMb?.mean || 0, a.memoryDuringMb?.mean || 0, a.memoryAfterMb?.mean || 0, a.peakRamMb?.mean || 0];
+  memChart.update();
+
+  // Comparison table
+  const tbody = document.getElementById('comparisonBody');
+  tbody.innerHTML = rep.comparisonTable.map(r => {
+    const fmtCell = (m, s) => m != null ? `${Number(m).toFixed(2)} ${esc(r.unit)} <span class="text-muted">(±${Number(s || 0).toFixed(2)})</span>` : '<span class="text-muted">Unavailable</span>';
+    const impCls = !r.available ? 'badge-neutral' : (r.improvementPct > 0 ? 'PASS' : (r.improvementPct < -5 ? 'WARNING' : 'badge-blue'));
+    const dirLbl = r.direction === 'HIGHER_BETTER' ? 'Higher better' : 'Lower better';
+    return `<tr>
+      <td style="font-weight:600;">${esc(r.metricName)}</td>
+      <td class="mono text-muted" style="font-size:11px;">${dirLbl}</td>
+      <td class="mono">${fmtCell(r.beforeMean, r.beforeStdDev)}</td>
+      <td class="mono">${fmtCell(r.afterMean, r.afterStdDev)}</td>
+      <td><span class="badge ${impCls}">${esc(r.improvementText)}</span></td>
+    </tr>`;
+  }).join('');
+
+  // ZDT-HS breakdown
+  const bd = rep.zdtOverheadBreakdown || {};
+  const m = bd.metrics || {};
+  document.getElementById('ovGate').textContent = fmtMean(m.avgGateEvalMs, 'ms', 3);
+  document.getElementById('ovPred').textContent = fmtMean(m.avgPredictiveAdmissionMs, 'ms', 3);
+  document.getElementById('ovGov').textContent = fmtMean(m.avgGovernanceOverheadMs, 'ms', 2);
+  document.getElementById('ovAudit').textContent = fmtMean(m.avgAuditOverheadMs, 'ms', 2);
+  document.getElementById('ovRetire').textContent = fmtMean(m.avgRetirementDurationMs, 'ms', 2);
+  const wdMs = m.effectiveWatchdogDeadlineMs ? `${Math.round(m.effectiveWatchdogDeadlineMs.mean)} ms` : '—';
+  const clkR = m.clockRatio ? `${Number(m.clockRatio.mean).toFixed(2)}×` : '—';
+  document.getElementById('ovWatchdog').textContent = `${wdMs} (${clkR})`;
+  document.getElementById('ovFallback').textContent = fmtMean(m.fallbackTransitionMs, 'ms', 2);
+  document.getElementById('ovRestore').textContent = fmtMean(m.fp32RestorationMs, 'ms', 2);
+  document.getElementById('ovPredValid').textContent = bd.allPredictionsValid ? 'YES (100%)' : 'CHECK LOGS';
+
+  const auditBadge = document.getElementById('auditVerifyBadge');
+  auditBadge.textContent = bd.allAuditChainsValid ? 'AUDIT CHAIN OK' : 'AUDIT ALERT';
+  auditBadge.className = 'badge ' + (bd.allAuditChainsValid ? 'PASS' : 'CRITICAL');
+
+  if (Array.isArray(rep.notes) && rep.notes.length) {
+    document.getElementById('benchNotesBox').innerHTML = rep.notes.map(n => `<div>• ${esc(n)}</div>`).join('');
+  }
+
+  // Raw repetitions
+  const allReps = [...(rep.beforeRepetitions || []), ...(rep.afterRepetitions || [])];
+  document.getElementById('rawCountMeta').textContent = `${allReps.length} repetitions`;
+  document.getElementById('rawRepsBody').innerHTML = allReps.map(r => `<tr>
+    <td><span class="badge ${r.phase === 'AFTER' ? 'PASS' : 'WARNING'}">${esc(r.phase)}</span></td>
+    <td class="mono">#${r.repetition}</td>
+    <td class="mono">${r.successfulRequests} / <span class="${r.failedRequests > 0 ? 'text-red' : 'text-green'}">${r.failedRequests}</span></td>
+    <td class="mono">${Number(r.throughputRps).toFixed(1)} req/s</td>
+    <td class="mono">${Number(r.avgLatencyMs).toFixed(2)} / ${Number(r.p50LatencyMs).toFixed(2)} / ${Number(r.p95LatencyMs).toFixed(2)} / ${Number(r.p99LatencyMs).toFixed(2)}</td>
+    <td class="mono">${Number(r.avgModelLoadMs).toFixed(2)} / ${Number(r.avgSwapDurationMs).toFixed(2)}</td>
+    <td class="mono">${Number(r.inferenceDowntimeMs).toFixed(2)}</td>
+    <td class="mono">${r.memoryBeforeMb} / ${r.memoryDuringMb} / ${r.memoryAfterMb} / ${r.peakRamMb}</td>
+  </tr>`).join('');
+}
+
+async function refreshHistoryDropdown(selectedId) {
+  try {
+    const list = await ZDT.fetchJson('/api/benchmark/history');
+    const sel = document.getElementById('savedRunsSelect');
+    sel.innerHTML = '<option value="">Latest Run</option>' +
+      (list || []).map(x => `<option value="${esc(x.runId)}">${esc(x.runId)} (${x.repetitions}×${x.durationMs}ms)</option>`).join('');
+    if (selectedId) sel.value = selectedId;
+  } catch (_) {}
+}
+
+async function loadSelectedRun() {
+  const id = document.getElementById('savedRunsSelect').value;
+  try {
+    const rep = id
+      ? await ZDT.fetchJson(`/api/benchmark/runs/${encodeURIComponent(id)}`)
+      : await ZDT.fetchJson('/api/benchmark/latest');
+    renderReport(rep);
+  } catch (e) {
+    ZDT.toast('Failed loading run: ' + e.message, 'err');
+  }
+}
+
+async function pollStatus() {
+  try {
+    const st = await ZDT.fetchJson('/api/benchmark/status');
+    const badge = document.getElementById('benchPhaseBadge');
+    badge.textContent = st.phase || 'IDLE';
+    badge.className = 'badge ' + (st.running ? 'WARNING' : (st.phase === 'ERROR' ? 'CRITICAL' : (st.phase === 'COMPLETED' ? 'PASS' : 'badge-neutral')));
+    document.getElementById('benchStepText').textContent = st.step || 'Ready';
+    document.getElementById('runBenchBtn').disabled = !!st.running;
+    ZDT.setConnection(st.running ? 'busy' : 'ok', st.running ? 'running' : 'live');
+
+    if (!st.running && pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      const latest = await ZDT.fetchJson('/api/benchmark/latest');
+      renderReport(latest);
+      await refreshHistoryDropdown(latest.runId);
+      ZDT.toast('Before vs After benchmark completed', 'ok');
+    }
+  } catch (_) {}
+}
+
+async function startBenchmark(e) {
+  e.preventDefault();
+  const payload = {
+    repetitions: parseInt(document.getElementById('cfgReps').value, 10) || 3,
+    durationMs: parseInt(document.getElementById('cfgDuration').value, 10) || 3000,
+    concurrency: parseInt(document.getElementById('cfgConc').value, 10) || 4,
+    swapCount: parseInt(document.getElementById('cfgSwaps').value, 10) || 4,
+    clientTimeoutMs: parseInt(document.getElementById('cfgTimeout').value, 10) || 20,
+    warmupRequests: 30,
+    runInt8FallbackProbe: document.getElementById('cfgInt8').value === 'true'
+  };
+  try {
+    document.getElementById('runBenchBtn').disabled = true;
+    await ZDT.fetchJson('/api/benchmark/run?async=true', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    ZDT.toast('Benchmark started (Phase 1 -> Phase 2)', 'info');
+    pollStatus();
+    if (!pollTimer) pollTimer = setInterval(pollStatus, 800);
+  } catch (err) {
+    document.getElementById('runBenchBtn').disabled = false;
+    ZDT.toast('Benchmark start failed: ' + err.message, 'err');
+  }
+}
+
+async function initPage() {
+  initCharts();
+  await refreshHistoryDropdown();
+  await pollStatus();
+  try {
+    const latest = await ZDT.fetchJson('/api/benchmark/latest');
+    renderReport(latest);
+  } catch (_) {}
+}
+
+ZDT.initShell({
+  activePage: 'benchmark',
+  title: 'Before vs After Benchmark',
+  breadcrumb: 'Before vs After Benchmark',
+  onRefresh: () => { refreshHistoryDropdown(); loadSelectedRun(); }
+});
+initPage();
+</script>
+</body>
+</html>

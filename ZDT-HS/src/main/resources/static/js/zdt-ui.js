@@ -40,6 +40,12 @@
       label: 'Hardware Monitoring',
       href: '/hardware.html',
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>'
+    },
+    {
+      id: 'benchmark',
+      label: 'Before vs After Benchmark',
+      href: '/benchmark.html',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3v18h18"/><path d="M7 16V9M12 16V5M17 16v-4"/></svg>'
     }
   ];
 

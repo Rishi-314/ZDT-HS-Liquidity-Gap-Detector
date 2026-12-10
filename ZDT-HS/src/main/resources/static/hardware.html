@@ -221,8 +221,8 @@
         <div class="health-pills">
           <span class="badge badge-neutral" id="bannerAdmissionBadge">Admission: —</span>
           <span class="badge badge-neutral" id="bannerPrecisionBadge">Precision: —</span>
-          <span class="badge badge-UNAVAILABLE" id="bannerHealingBadge">Self-Healing: UNAVAILABLE</span>
-          <span class="badge badge-UNAVAILABLE" id="bannerRecoveryBadge">Recovery: UNAVAILABLE</span>
+          <span class="badge badge-neutral" id="bannerHealingBadge">Self-Healing: —</span>
+          <span class="badge badge-neutral" id="bannerRecoveryBadge">Recovery: —</span>
         </div>
       </div>
 
@@ -402,9 +402,9 @@
             <div class="rule-item">
               <div class="rule-info">
                 <div class="rule-name">Self-Healing Trigger (&ge; 78°C or Insufficient RAM)</div>
-                <div class="rule-desc" id="ruleHealingDesc">Switch FP32 &rarr; existing lightweight INT8 model</div>
+                <div class="rule-desc" id="ruleHealingDesc">Automatic FP32 &rarr; lightweight INT8 fallback</div>
               </div>
-              <span class="badge badge-UNAVAILABLE" id="ruleHealingBadge">UNAVAILABLE</span>
+              <span class="badge badge-neutral" id="ruleHealingBadge">—</span>
             </div>
 
             <div class="rule-item">
@@ -418,14 +418,59 @@
             <div class="rule-item">
               <div class="rule-info">
                 <div class="rule-name">FP32 Restoration (&lt; 68°C &amp; Sufficient RAM)</div>
-                <div class="rule-desc" id="ruleRestoreDesc">Evaluates recovery eligibility</div>
+                <div class="rule-desc" id="ruleRestoreDesc">Evaluates automatic FP32 restoration eligibility</div>
               </div>
-              <span class="badge badge-UNAVAILABLE" id="ruleRestoreBadge">UNAVAILABLE</span>
+              <span class="badge badge-neutral" id="ruleRestoreBadge">—</span>
+            </div>
+
+            <div class="rule-item">
+              <div class="rule-info">
+                <div class="rule-name">Adaptive Watchdog (CPU Clock Ratio)</div>
+                <div class="rule-desc" id="ruleWatchdogDesc">Scales cooperative drain deadline by clock ratio</div>
+              </div>
+              <span class="badge badge-blue" id="ruleWatchdogBadge">5000 ms (1.00×)</span>
             </div>
           </div>
 
           <div class="notice-box" id="policyNotice">
             Evaluating hardware safety policy…
+          </div>
+        </div>
+      </div>
+
+      <!-- THREE-GATE & SELF-HEALING LOG -->
+      <div class="grid-2 section">
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">Three-Gate Server-Side Admission Status</div>
+            <span class="panel-meta" id="gatesMeta">live evaluation</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Version</th><th>Gate 1 (Gov)</th><th>Gate 2 (Quality)</th><th>Gate 3 (Hardware)</th><th>Admissible</th></tr>
+              </thead>
+              <tbody id="hwGatesBody">
+                <tr><td colspan="5" class="mono text-muted" style="text-align:center; padding:14px;">Loading gate evaluation…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">Autonomous Self-Healing Events</div>
+            <span class="panel-meta" id="healingEventsMeta">0 transitions</span>
+          </div>
+          <div class="table-wrap" style="max-height:240px; overflow-y:auto;">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Action</th><th>Transition</th><th>Reason</th></tr>
+              </thead>
+              <tbody id="healingEventsBody">
+                <tr><td colspan="4" class="mono text-muted" style="text-align:center; padding:14px;">No self-healing transitions recorded</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -665,8 +710,15 @@ function applyHardwareData(d, isInit) {
   precBadge.textContent = 'Precision: ' + (s.modelPrecision || 'N/A');
   precBadge.className = 'badge ' + (s.modelPrecision === 'INT8' ? 'PASS' : 'badge-blue');
 
-  document.getElementById('bannerHealingBadge').textContent = 'Self-Healing: ' + (s.selfHealingStatus || 'UNAVAILABLE');
-  document.getElementById('bannerRecoveryBadge').textContent = 'Recovery: ' + (s.recoveryStatus || 'UNAVAILABLE');
+  const healBadge = document.getElementById('bannerHealingBadge');
+  const shStatus = s.selfHealingStatus || 'MONITORING';
+  healBadge.textContent = 'Self-Healing: ' + shStatus;
+  healBadge.className = 'badge ' + (s.fallbackActive ? 'WARNING' : (shStatus === 'DISABLED' || shStatus === 'UNAVAILABLE' ? 'badge-UNAVAILABLE' : 'PASS'));
+
+  const recBadge = document.getElementById('bannerRecoveryBadge');
+  const recStatus = s.recoveryStatus || 'STANDBY';
+  recBadge.textContent = 'Recovery: ' + recStatus;
+  recBadge.className = 'badge ' + (recStatus === 'COOLING_REQUIRED' ? 'WARNING' : (recStatus === 'HYSTERESIS_HOLD' ? 'badge-blue' : 'PASS'));
 
   // LibreHardwareMonitor Offline Setup Banner
   const targetUrl = src.temperatureProviderUrl || 'http://127.0.0.1:8085/data.json';
@@ -801,22 +853,39 @@ function applyHardwareData(d, isInit) {
     ? `Temp ${m.cpuTempC.toFixed(1)}°C (< 80°C) · Headroom ${fmtBytes(p.availableRamHeadroomBytes)}`
     : `Temp N/A (< 80°C unverified) · Headroom ${fmtBytes(p.availableRamHeadroomBytes)}`;
 
-  document.getElementById('ruleHealingBadge').textContent = s.selfHealingStatus || 'UNAVAILABLE';
-  document.getElementById('ruleHealingDesc').textContent = s.selfHealingTriggered === true
-    ? 'Trigger condition met (>= 78°C or low RAM) · Lifecycle switch UNAVAILABLE'
-    : (s.selfHealingTriggered === false ? 'Not triggered (< 78°C & RAM OK) · Lifecycle switch UNAVAILABLE' : 'Sensor N/A · Lifecycle switch UNAVAILABLE');
+  const ruleHealBadge = document.getElementById('ruleHealingBadge');
+  ruleHealBadge.textContent = s.selfHealingStatus || 'MONITORING';
+  ruleHealBadge.className = 'badge ' + (s.fallbackActive ? 'WARNING' : (s.selfHealingStatus === 'UNAVAILABLE' || s.selfHealingStatus === 'DISABLED' ? 'badge-UNAVAILABLE' : 'PASS'));
+  document.getElementById('ruleHealingDesc').textContent = s.fallbackActive
+    ? `Active INT8 fallback (${s.activeVersionId || 'int8'}) · restore target: ${s.restoreTargetVersionId || 'FP32'}`
+    : (s.selfHealingTriggered === true
+        ? 'Trigger condition met (>= 78°C, peak >= 80°C, or low RAM) · Engaging INT8 fallback'
+        : (s.selfHealingTriggered === false
+            ? 'Armed (< 78°C & RAM OK) · Will auto-swap to INT8 if >= 78°C or low RAM'
+            : 'RAM guard armed · Thermal sensor offline'));
 
   document.getElementById('rulePrecisionBadge').textContent = s.modelPrecision || 'N/A';
   document.getElementById('precisionPill').textContent = 'Precision: ' + (s.modelPrecision || 'N/A');
   document.getElementById('rulePrecisionDesc').textContent =
-    `Active: ${s.activeVersionId || 'none'} · INT8 model registered: ${s.int8ModelAvailable ? 'Yes' : 'No'}`;
+    `Active: ${s.activeVersionId || 'none'} · INT8 fallback ready: ${s.int8ModelAvailable ? 'Yes (' + (s.fallbackVersionId || 'int8') + ')' : 'No'}`;
 
-  document.getElementById('ruleRestoreBadge').textContent = s.recoveryStatus || 'UNAVAILABLE';
-  document.getElementById('ruleRestoreDesc').textContent = s.policyCondition === 'RESTORE_FP32_ELIGIBLE'
-    ? 'FP32 restore criteria met (< 68°C & RAM OK) · Automated recovery UNAVAILABLE'
-    : `Policy state: ${s.policyCondition || 'N/A'} · Automated recovery UNAVAILABLE`;
+  const ruleRestoreBadge = document.getElementById('ruleRestoreBadge');
+  ruleRestoreBadge.textContent = s.recoveryStatus || 'STANDBY';
+  ruleRestoreBadge.className = 'badge ' + (s.recoveryStatus === 'COOLING_REQUIRED' ? 'WARNING' : 'PASS');
+  document.getElementById('ruleRestoreDesc').textContent = s.fallbackActive
+    ? `Waiting for < 68°C & sufficient RAM to restore ${s.restoreTargetVersionId || 'FP32'}`
+    : (s.policyCondition === 'RESTORE_FP32_ELIGIBLE'
+        ? 'CPU < 68°C & RAM OK · FP32 nominal'
+        : `Policy state: ${s.policyCondition || 'N/A'}`);
 
-  document.getElementById('policyNotice').textContent = s.policyDetail || 'Recovery status unavailable.';
+  const drainMs = p.effectiveDrainDeadlineMs ?? 5000;
+  const clkRatio = p.cpuClockRatio != null ? Number(p.cpuClockRatio).toFixed(2) : '1.00';
+  document.getElementById('ruleWatchdogBadge').textContent = `${drainMs} ms (${clkRatio}×)`;
+  document.getElementById('ruleWatchdogDesc').textContent = `Base 5000 ms / clock ratio ${clkRatio} = ${drainMs} ms drain window`;
+
+  document.getElementById('policyNotice').textContent = s.lastHealingEvent
+    ? `${s.policyDetail || ''} Last transition: ${s.lastHealingEvent}`
+    : (s.policyDetail || 'Evaluating hardware safety policy…');
 
   // CPU Core Temperatures & Other CPU Sensors
   document.getElementById('cpuPackageTempVal').textContent = m.cpuPackageTempC != null ? m.cpuPackageTempC.toFixed(1) + ' °C' : 'N/A';
@@ -875,12 +944,53 @@ function applyHardwareData(d, isInit) {
   }
 }
 
+async function refreshGatesAndHealing() {
+  try {
+    const [gates, sh] = await Promise.all([
+      ZDT.fetchJson('/api/hardware/gates'),
+      ZDT.fetchJson('/api/hardware/self-healing')
+    ]);
+    const gBody = document.getElementById('hwGatesBody');
+    if (Array.isArray(gates) && gates.length > 0) {
+      gBody.innerHTML = gates.map(g => {
+        const g1 = g.gate1Governance || {};
+        const g2 = g.gate2Quality || {};
+        const g3 = g.gate3Hardware || {};
+        return `<tr>
+          <td class="mono" style="font-weight:600;">${ZDT.esc(g.versionId)}</td>
+          <td><span class="badge ${g1.passed ? 'PASS' : 'CRITICAL'}" title="${ZDT.esc(g1.reason || '')}">${ZDT.esc(g1.status || '—')}</span></td>
+          <td><span class="badge ${g2.passed ? 'PASS' : 'CRITICAL'}" title="${ZDT.esc(g2.reason || '')}">${ZDT.esc(g2.status || '—')}</span></td>
+          <td><span class="badge ${g3.passed ? 'PASS' : 'CRITICAL'}" title="${ZDT.esc(g3.reason || '')}">${ZDT.esc(g3.status || '—')}</span></td>
+          <td><span class="badge ${g.allGatesPassed ? 'PASS' : 'WARNING'}">${g.allGatesPassed ? 'READY' : 'BLOCKED'}</span></td>
+        </tr>`;
+      }).join('');
+    } else {
+      gBody.innerHTML = '<tr><td colspan="5" class="mono text-muted" style="text-align:center; padding:14px;">No loaded versions</td></tr>';
+    }
+
+    const hist = Array.isArray(sh.history) ? [...sh.history].reverse() : [];
+    document.getElementById('healingEventsMeta').textContent = `${hist.length} transitions`;
+    const hBody = document.getElementById('healingEventsBody');
+    if (hist.length > 0) {
+      hBody.innerHTML = hist.map(ev => `<tr>
+        <td class="mono text-secondary">${ZDT.fmtTime(ev.timestampMs)}</td>
+        <td><span class="badge ${ev.action === 'INT8_FALLBACK' ? 'WARNING' : 'PASS'}">${ZDT.esc(ev.action)}</span></td>
+        <td class="mono">${ZDT.esc(ev.fromVersion || '—')} &rarr; ${ZDT.esc(ev.toVersion || '—')}</td>
+        <td class="mono text-secondary" style="font-size:11px;">${ZDT.esc(ev.reason || '—')}</td>
+      </tr>`).join('');
+    } else {
+      hBody.innerHTML = '<tr><td colspan="4" class="mono text-muted" style="text-align:center; padding:14px;">No self-healing transitions recorded</td></tr>';
+    }
+  } catch (_) {}
+}
+
 async function refreshHardware() {
   if (refreshInFlight) return;
   refreshInFlight = true;
   try {
     const data = await ZDT.fetchJson('/api/hardware/metrics');
     applyHardwareData(data, true);
+    await refreshGatesAndHealing();
   } catch (e) {
     ZDT.setConnection('err', 'offline');
   } finally {
@@ -895,6 +1005,8 @@ ZDT.initShell({
   onRefresh: refreshHardware
 });
 initCharts();
+refreshGatesAndHealing();
+setInterval(() => { if (!document.hidden) refreshGatesAndHealing(); }, 2500);
 
 ZDT.connectSse('/api/hardware/stream', {
   events: {

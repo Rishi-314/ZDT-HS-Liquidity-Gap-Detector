@@ -488,6 +488,8 @@
               <option value="RULE_AI_DIVERGENCE">Rule/AI Divergence</option>
               <option value="LATENCY_SPIKE">Latency Spikes</option>
               <option value="HOT_SWAP">Hot Swaps</option>
+              <option value="SELF_HEALING_FALLBACK">Self-Healing Fallback</option>
+              <option value="SELF_HEALING_RESTORE">Self-Healing Restore</option>
               <option value="LIFECYCLE_CHANGE">Lifecycle Changes</option>
               <option value="ASSESSMENT_CHECK">Assessments</option>
               <option value="CONFIG_CHANGE">Config Changes</option>
@@ -1120,9 +1122,13 @@ function applyMonitorState(s, fromCache = false) {
   const gaps = s.gapsDetected ?? 0;
   const gapRate = total > 0 ? ((gaps / total) * 100).toFixed(1) + '%' : '0.0%';
 
-  document.getElementById('heroActiveModel').textContent = (s.activeModel || '—').toUpperCase();
-  document.getElementById('heroRegime').textContent = `Regime: ${s.marketRegime || 'NORMAL'} · ${s.routingMode || 'AUTO'}`;
-  document.getElementById('kpiRoutingBadge').textContent = s.routingMode || 'AUTO';
+  document.getElementById('heroActiveModel').textContent = s.thermalFallbackActive
+    ? `${(s.activeModel || '—').toUpperCase()} (INT8)`
+    : (s.activeModel || '—').toUpperCase();
+  document.getElementById('heroRegime').textContent = s.thermalFallbackActive
+    ? `INT8 FALLBACK (${s.thermalFallbackVersionId || 'int8'}) · ${s.marketRegime || 'NORMAL'}`
+    : `Regime: ${s.marketRegime || 'NORMAL'} · ${s.routingMode || 'AUTO'}`;
+  document.getElementById('kpiRoutingBadge').textContent = s.thermalFallbackActive ? 'INT8 HEAL' : (s.routingMode || 'AUTO');
 
   document.getElementById('heroTotalDetections').textContent = total;
   document.getElementById('heroBuffer').textContent = `Buffer: ${s.bufferSize || 0} / 15 ticks`;

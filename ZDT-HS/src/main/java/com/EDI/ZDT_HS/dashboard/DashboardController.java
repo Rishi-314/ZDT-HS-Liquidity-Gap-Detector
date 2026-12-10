@@ -30,12 +30,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.EDI.ZDT_HS.hardware.SelfHealingService;
 import com.EDI.ZDT_HS.lifecycle.ModelVersion;
 import com.EDI.ZDT_HS.lifecycle.NaiveVersionManager;
 import com.EDI.ZDT_HS.observability.RequestTrackingFilter;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Metrics;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @RestController
 @RequestMapping("/api/dashboard")
@@ -55,6 +57,7 @@ public class DashboardController {
     private final NaiveVersionManager versionManager;
     private final RequestTrackingFilter tracker;
     private final long pid = ProcessHandle.current().pid();
+    private volatile SelfHealingService selfHealingService;
 
     private final Deque<TelemetrySample> ringBuffer = new ArrayDeque<>(RING_BUFFER_CAPACITY);
     private final CopyOnWriteArrayList<SseEmitter> emitters = new CopyOnWriteArrayList<>();
@@ -70,6 +73,11 @@ public class DashboardController {
                                RequestTrackingFilter tracker) {
         this.versionManager = versionManager;
         this.tracker = tracker;
+    }
+
+    @Autowired(required = false)
+    public void setSelfHealingService(SelfHealingService selfHealingService) {
+        this.selfHealingService = selfHealingService;
     }
 
     @PostConstruct
@@ -201,6 +209,13 @@ public class DashboardController {
         // Non-blocking volatile reads updated off-thread
         out.put("workingSetBytes", cachedWorkingSetBytes);
         out.put("nmtCommittedBytes", cachedNmtBytes);
+        out.put("effectiveDrainDeadlineMs", versionManager.getEffectiveDrainDeadlineMs());
+        out.put("cpuClockRatio", versionManager.getCurrentClockRatio());
+
+        SelfHealingService sh = this.selfHealingService;
+        if (sh != null) {
+            out.put("selfHealing", sh.statusReport());
+        }
 
         return out;
     }
