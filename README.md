@@ -30,6 +30,13 @@ The system combines:
 - [5. Repository Structure](#5-repository-structure)
 - [6. API Reference](#6-api-reference)
 - [7. Configuration, Build & Execution](#7-configuration-build--execution)
+- [8. Team Documentation & Code Ownership](#8-team-documentation--code-ownership)
+
+---
+
+## 8. Team Documentation & Code Ownership
+
+For the 4-member module breakdown, strict file-level ownership matrix, individual learning guides, end-to-end Mermaid integration diagrams, and Git branch workflow, see [`docs/team/TEAM_OVERVIEW.md`](docs/team/TEAM_OVERVIEW.md).
 
 ---
 
