@@ -55,10 +55,18 @@ zdt:
   inference:
     request-timeout-ms: 30000
   models:
-    v1:
-      path: src/main/resources/models/model-v1.onnx
     v2:
       path: src/main/resources/models/model-v2.onnx
+    v1:
+      path: src/main/resources/models/model-v1.onnx
+    liquidity-rnn:
+      path: src/main/resources/models/liquidity-rnn.onnx
+    liquidity-lstm:
+      path: src/main/resources/models/liquidity-lstm.onnx
+    liquidity-hybrid:
+      path: src/main/resources/models/liquidity-hybrid.onnx
+    liquidity-tcn:
+      path: src/main/resources/models/liquidity-tcn.onnx
   assessment:
     gate:
       enabled: false

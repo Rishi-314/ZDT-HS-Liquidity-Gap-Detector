@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZDT-HS · Hardware Monitoring</title>
+<link rel="stylesheet" href="/css/zdt-design.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  .health-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-default);
+    background: var(--bg-surface);
+    margin-bottom: 18px;
+  }
+  .health-banner.status-NORMAL {
+    border-color: var(--green-border);
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.08) 0%, var(--bg-surface) 100%);
+  }
+  .health-banner.status-WARNING {
+    border-color: var(--amber-border);
+    background: linear-gradient(90deg, rgba(245, 158, 11, 0.09) 0%, var(--bg-surface) 100%);
+  }
+  .health-banner.status-CRITICAL {
+    border-color: var(--red-border);
+    background: linear-gradient(90deg, rgba(239, 68, 68, 0.10) 0%, var(--bg-surface) 100%);
+  }
+  .health-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .health-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--text-muted);
+  }
+  .health-banner.status-NORMAL .health-dot {
+    background: var(--green);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+  }
+  .health-banner.status-WARNING .health-dot {
+    background: var(--amber);
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.22);
+  }
+  .health-banner.status-CRITICAL .health-dot {
+    background: var(--red);
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.24);
+  }
+  .health-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+  .health-sub {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+  .health-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .badge-NORMAL {
+    background: var(--green-soft);
+    color: #34D399;
+    border-color: var(--green-border);
+  }
+  .badge-UNAVAILABLE {
+    background: var(--bg-surface-2);
+    color: var(--text-secondary);
+    border-color: var(--border-default);
+  }
+
+  .rule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .rule-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 12px;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-2);
+    border: 1px solid var(--border-subtle);
+  }
+  .rule-info {
+    min-width: 0;
+  }
+  .rule-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .rule-desc {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .ram-bar-wrap {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .ram-bar-meta {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-bottom: 5px;
+  }
+
+  .notice-box {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: rgba(245, 158, 11, 0.06);
+    border: 1px solid var(--amber-border);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .offline-panel {
+    display: none;
+    margin-bottom: 18px;
+    padding: 14px 18px;
+    border-radius: var(--radius-lg);
+    background: rgba(245, 158, 11, 0.07);
+    border: 1px solid var(--amber-border);
+  }
+  .offline-panel.visible {
+    display: block;
+  }
+  .offline-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .offline-panel-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #FBBF24;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .offline-steps {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.65;
+  }
+  .offline-steps code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: var(--text-primary);
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="appSidebar"></aside>
+  <div class="main-wrapper">
+    <header class="topbar" id="appTopbar"></header>
+
+    <main class="page-content">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Hardware Monitoring &amp; Thermal Safety</h1>
+          <p class="page-desc">Real-time OS thermal, CPU clock, memory, page-fault telemetry (500 ms cadence), dual-session swap resource prediction, and safety policy evaluation.</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="badge badge-blue">500 ms live</span>
+          <span class="badge badge-neutral" id="lhmConnBadge">Sensor: Checking…</span>
+          <span class="badge badge-neutral" id="lhmLastUpdateBadge">Last Sensor Update: N/A</span>
+          <span class="badge badge-neutral" id="platformBadge">OS —</span>
+          <span class="badge badge-neutral" id="coresBadge">cores —</span>
+          <span class="badge badge-neutral" id="pidBadge">pid —</span>
+        </div>
+      </div>
+
+      <!-- HARDWARE HEALTH BANNER -->
+      <div id="healthBanner" class="health-banner">
+        <div class="health-left">
+          <span class="health-dot"></span>
+          <div>
+            <div class="health-title">Hardware Health: <span id="bannerHealthText">—</span></div>
+            <div class="health-sub" id="bannerHealthReason">Connecting to hardware telemetry stream…</div>
+          </div>
+        </div>
+        <div class="health-pills">
+          <span class="badge badge-neutral" id="bannerAdmissionBadge">Admission: —</span>
+          <span class="badge badge-neutral" id="bannerPrecisionBadge">Precision: —</span>
+          <span class="badge badge-UNAVAILABLE" id="bannerHealingBadge">Self-Healing: UNAVAILABLE</span>
+          <span class="badge badge-UNAVAILABLE" id="bannerRecoveryBadge">Recovery: UNAVAILABLE</span>
+        </div>
+      </div>
+
+      <!-- LIBREHARDWAREMONITOR OFFLINE SETUP BANNER -->
+      <div id="lhmOfflinePanel" class="offline-panel">
+        <div class="offline-panel-head">
+          <div class="offline-panel-title">
+            <span class="badge badge-WARNING">SENSOR PROVIDER OFFLINE</span>
+            <span>LibreHardwareMonitor Web Server is not reachable at <code id="lhmTargetUrl">http://127.0.0.1:8085/data.json</code></span>
+          </div>
+          <span class="mono text-muted" id="lhmErrorDetail" style="font-size:11px;">Waiting for provider…</span>
+        </div>
+        <div class="mono text-secondary" id="lhmDiagSummary" style="font-size:11px; margin-bottom:6px;">
+          Process: checking… · Web Server Config: checking… · Listening Port: —
+        </div>
+        <ol class="offline-steps">
+          <li>Install and launch <strong>LibreHardwareMonitor</strong> (<code>LibreHardwareMonitor.exe</code>) on Windows <strong>as Administrator</strong> so CPU thermal sensors are exposed.</li>
+          <li>In LibreHardwareMonitor, open <strong>Options &rarr; Remote Web Server &rarr; Port</strong> (configured port: <code id="lhmPortHint">8085</code>) and check <strong>Options &rarr; Remote Web Server &rarr; Run</strong>.</li>
+          <li>Verify <code id="lhmVerifyUrl">http://127.0.0.1:8085/data.json</code> returns JSON locally (keep it bound locally; do not expose publicly).</li>
+          <li>This page auto-detects LibreHardwareMonitor&apos;s configured port and polls every <strong>500 ms</strong> once connected.</li>
+        </ol>
+      </div>
+
+      <!-- LIVE HARDWARE METRIC CARDS -->
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">Live Hardware Metrics</h2>
+          <span class="panel-meta" id="sampleMeta">interval 500 ms</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card highlight">
+            <div class="kpi-top">
+              <span class="kpi-label">CPU Temperature <span class="badge badge-blue" style="font-size:9px; padding:1px 5px; margin-left:4px;">MEASURED</span></span>
+              <span class="kpi-trend" id="tempBadge">SENSOR</span>
+            </div>
+            <div class="kpi-value" id="cpuTempValue"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="cpuTempSub">Limit: &lt; 80.0 °C</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Heating Rate (dT/dt)</span>
+              <span class="kpi-trend" id="heatingBadge">SLOPE</span>
+            </div>
+            <div class="kpi-value" id="heatingRateValue"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="heatingRateSub">Trend: N/A · °C/min: N/A</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">CPU Clock Speed</span>
+              <span class="kpi-trend" id="clockBadge">FREQ</span>
+            </div>
+            <div class="kpi-value text-accent" id="cpuClockValue"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="cpuClockSub">Max: N/A</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Available RAM</span>
+              <span class="kpi-trend" id="availRamBadge">FREE</span>
+            </div>
+            <div class="kpi-value text-green" id="availRamValue"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="availRamSub">Total: N/A</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Used RAM</span>
+              <span class="kpi-trend" id="usedRamBadge">USED</span>
+            </div>
+            <div class="kpi-value" id="usedRamValue"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="usedRamSub">Usage: N/A</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Page-Fault Rate</span>
+              <span class="kpi-trend" id="pfBadge">OS MEM</span>
+            </div>
+            <div class="kpi-value text-purple" id="pageFaultValue"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="pageFaultSub">Source: —</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TEMPERATURE & RAM CHARTS -->
+      <div class="grid-2 section">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">CPU Temperature (Measured) &amp; Post-Swap Peak (Predicted) (°C)</div>
+            <span class="panel-meta" id="tempChartMeta">500 ms · rolling 60s</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="tempChart"></canvas>
+            <div class="chart-empty" id="tempChartEmpty">Waiting for thermal sensor readings…</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">System RAM Usage (Used vs Available MB)</div>
+            <span class="panel-meta" id="ramChartMeta">500 ms · rolling 60s</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="ramChart"></canvas>
+            <div class="chart-empty" id="ramChartEmpty">Waiting for OS memory telemetry…</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PREDICTIVE ANALYSIS & HARDWARE SAFETY -->
+      <div class="grid-2 section">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Predictive Swap Resource Analysis</div>
+            <span class="badge badge-neutral" id="safetyStatusBadge">—</span>
+          </div>
+
+          <div class="kpi-grid-4" style="grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom:14px;">
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Predicted Post-Swap Peak Temp</span>
+                <span class="badge badge-WARNING" style="font-size:9px; padding:1px 6px;">PREDICTION</span>
+              </div>
+              <div class="kpi-value" id="predPeakTemp"><span class="skeleton skeleton-kpi"></span></div>
+              <div class="kpi-sub" id="predPeakSub">Drain horizon: —</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Estimated Dual-Session RAM Req</span></div>
+              <div class="kpi-value text-accent" id="predDualRam"><span class="skeleton skeleton-kpi"></span></div>
+              <div class="kpi-sub" id="predDualSub">Process + 2× model</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Available RAM Headroom</span></div>
+              <div class="kpi-value" id="predHeadroom"><span class="skeleton skeleton-kpi"></span></div>
+              <div class="kpi-sub" id="predHeadroomSub">Available − Dual-Session</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Hardware Safety Status</span></div>
+              <div class="kpi-value" id="predSafetyStatus"><span class="skeleton skeleton-kpi"></span></div>
+              <div class="kpi-sub" id="predSafetySub">Admission: —</div>
+            </div>
+          </div>
+
+          <div class="ram-bar-wrap">
+            <div class="ram-bar-meta">
+              <span>Host RAM Utilization</span>
+              <span id="ramBarLabel">N/A</span>
+            </div>
+            <div class="progress-track"><div id="ramBarFill" class="progress-fill green" style="width:0%"></div></div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <div class="kv-row"><span class="kv-k">Current Temp (Measured) · Trend · 60s Range</span><span class="kv-v" id="tempTrendSummaryVal">N/A</span></div>
+            <div class="kv-row"><span class="kv-k">Prediction Formula</span><span class="kv-v" id="predBasis" style="font-size:11px; text-align:right;">—</span></div>
+            <div class="kv-row"><span class="kv-k">Process Baseline Working Set</span><span class="kv-v" id="procBaselineVal">—</span></div>
+            <div class="kv-row"><span class="kv-k">Active Model Artifact Size</span><span class="kv-v" id="modelFileSizeVal">—</span></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Hardware Safety, Self-Healing &amp; Precision</div>
+            <span class="badge badge-neutral" id="precisionPill">Precision: —</span>
+          </div>
+
+          <div class="rule-list">
+            <div class="rule-item">
+              <div class="rule-info">
+                <div class="rule-name">Normal Admission Gate (&lt; 80°C &amp; Sufficient RAM)</div>
+                <div class="rule-desc" id="ruleAdmissionDesc">Checking thermal &amp; RAM headroom…</div>
+              </div>
+              <span class="badge badge-neutral" id="ruleAdmissionBadge">—</span>
+            </div>
+
+            <div class="rule-item">
+              <div class="rule-info">
+                <div class="rule-name">Self-Healing Trigger (&ge; 78°C or Insufficient RAM)</div>
+                <div class="rule-desc" id="ruleHealingDesc">Switch FP32 &rarr; existing lightweight INT8 model</div>
+              </div>
+              <span class="badge badge-UNAVAILABLE" id="ruleHealingBadge">UNAVAILABLE</span>
+            </div>
+
+            <div class="rule-item">
+              <div class="rule-info">
+                <div class="rule-name">Active Model Precision &amp; INT8 Availability</div>
+                <div class="rule-desc" id="rulePrecisionDesc">Active slot: — · INT8 model: —</div>
+              </div>
+              <span class="badge badge-blue" id="rulePrecisionBadge">FP32</span>
+            </div>
+
+            <div class="rule-item">
+              <div class="rule-info">
+                <div class="rule-name">FP32 Restoration (&lt; 68°C &amp; Sufficient RAM)</div>
+                <div class="rule-desc" id="ruleRestoreDesc">Evaluates recovery eligibility</div>
+              </div>
+              <span class="badge badge-UNAVAILABLE" id="ruleRestoreBadge">UNAVAILABLE</span>
+            </div>
+          </div>
+
+          <div class="notice-box" id="policyNotice">
+            Evaluating hardware safety policy…
+          </div>
+        </div>
+      </div>
+
+      <!-- LIBREHARDWAREMONITOR CPU SENSORS BREAKDOWN -->
+      <div class="grid-2 section">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">CPU Package &amp; Core Temperatures (LibreHardwareMonitor)</div>
+            <span class="badge badge-neutral" id="cpuCoreCountBadge">0 cores</span>
+          </div>
+          <div class="kv-row"><span class="kv-k">CPU Package Temperature</span><span class="kv-v" id="cpuPackageTempVal">N/A</span></div>
+          <div class="kv-row"><span class="kv-k">Core Average Temperature</span><span class="kv-v" id="cpuCoreAvgVal">N/A</span></div>
+          <div id="cpuCoreTempsGrid" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+            <span class="mono text-muted" style="font-size:11.5px;">No per-core temperature sensors available (N/A)</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Additional CPU Sensors (Clock, Load, Power, Voltage)</div>
+            <span class="badge badge-neutral" id="otherSensorsBadge">0 sensors</span>
+          </div>
+          <div class="grid-3" style="gap:10px; margin-bottom:10px;">
+            <div class="kv-row"><span class="kv-k">CPU Total Load</span><span class="kv-v" id="cpuLoadVal">N/A</span></div>
+            <div class="kv-row"><span class="kv-k">Package Power</span><span class="kv-v" id="cpuPowerVal">N/A</span></div>
+            <div class="kv-row"><span class="kv-k">Core Voltage</span><span class="kv-v" id="cpuVoltVal">N/A</span></div>
+          </div>
+          <div style="max-height:175px; overflow-y:auto;">
+            <table>
+              <thead>
+                <tr><th>Sensor</th><th>Type</th><th>Value</th><th>Min / Max</th></tr>
+              </thead>
+              <tbody id="otherCpuSensorsBody">
+                <tr><td colspan="4" class="mono text-muted" style="text-align:center; padding:12px;">N/A — awaiting LibreHardwareMonitor</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- SENSOR SOURCES & JVM TELEMETRY -->
+      <section class="section">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Sensor Probe Diagnostics &amp; Runtime Context</div>
+            <span class="panel-meta" id="diagUpdatedMeta">—</span>
+          </div>
+          <div class="grid-3">
+            <div>
+              <div class="kv-row"><span class="kv-k">Temperature Sensor</span><span class="kv-v" id="srcTemp">Unavailable</span></div>
+              <div class="kv-row"><span class="kv-k">Last Successful Sensor Update</span><span class="kv-v" id="srcLastSensorUpdate">N/A</span></div>
+              <div class="kv-row"><span class="kv-k">Clock Sensor</span><span class="kv-v" id="srcClock">Unavailable</span></div>
+            </div>
+            <div>
+              <div class="kv-row"><span class="kv-k">Memory Sensor</span><span class="kv-v" id="srcRam">Unavailable</span></div>
+              <div class="kv-row"><span class="kv-k">Page-Fault Sensor</span><span class="kv-v" id="srcPf">Unavailable</span></div>
+            </div>
+            <div>
+              <div class="kv-row"><span class="kv-k">JVM Heap / Non-Heap</span><span class="kv-v" id="jvmMemVal">—</span></div>
+              <div class="kv-row"><span class="kv-k">Loaded ONNX Versions</span><span class="kv-v" id="loadedModelsVal">—</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="/js/zdt-ui.js"></script>
+<script>
+const MAX_POINTS = 120;
+let tempChart = null;
+let ramChart = null;
+let refreshInFlight = false;
+
+function fmtBytes(bytes) {
+  if (bytes == null || !isFinite(bytes)) return 'N/A';
+  const abs = Math.abs(bytes);
+  const sign = bytes < 0 ? '-' : '';
+  if (abs >= 1073741824) return sign + (abs / 1073741824).toFixed(2) + ' GB';
+  return sign + (abs / 1048576).toFixed(1) + ' MB';
+}
+
+function fmtClock(mhz) {
+  if (mhz == null || !isFinite(mhz)) return 'N/A';
+  if (mhz >= 1000) return (mhz / 1000).toFixed(2) + ' GHz';
+  return mhz.toFixed(0) + ' MHz';
+}
+
+function fmtNum(val, decimals, unit) {
+  if (val == null || !isFinite(val)) return 'N/A';
+  return Number(val).toFixed(decimals) + (unit ? ' ' + unit : '');
+}
+
+function initCharts() {
+  const tempOpts = ZDT.chartOptions();
+  tempOpts.scales.y.beginAtZero = false;
+  tempOpts.scales.y.ticks.callback = v => v + '°C';
+  tempChart = new Chart(document.getElementById('tempChart'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Measured CPU Temp (°C)', data: [], borderColor: '#F59E0B', backgroundColor: 'rgba(245,158,11,0.12)', fill: true, tension: 0.25, pointRadius: 0, borderWidth: 2, spanGaps: false },
+        { label: 'Predicted Post-Swap Peak (°C)', data: [], borderColor: '#EF4444', borderDash: [5, 4], tension: 0.25, pointRadius: 0, borderWidth: 1.75, spanGaps: false }
+      ]
+    },
+    options: tempOpts
+  });
+
+  const ramOpts = ZDT.chartOptions();
+  ramOpts.scales.y.beginAtZero = true;
+  ramOpts.scales.y.ticks.callback = v => Math.round(v) + ' MB';
+  ramChart = new Chart(document.getElementById('ramChart'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Used RAM (MB)', data: [], borderColor: '#3B82F6', backgroundColor: 'rgba(59,130,246,0.12)', fill: true, tension: 0.25, pointRadius: 0, borderWidth: 2, spanGaps: true },
+        { label: 'Available RAM (MB)', data: [], borderColor: '#10B981', tension: 0.25, pointRadius: 0, borderWidth: 2, spanGaps: true }
+      ]
+    },
+    options: ramOpts
+  });
+}
+
+function hydrateCharts(history) {
+  if (!Array.isArray(history) || !history.length) return;
+  const slice = history.slice(-MAX_POINTS);
+  const labels = slice.map(p => ZDT.fmtTime(p.timestamp));
+
+  const hasTemp = slice.some(p => p.cpuTempC != null);
+  const tempEmptyEl = document.getElementById('tempChartEmpty');
+  tempEmptyEl.style.display = hasTemp ? 'none' : 'flex';
+  if (!hasTemp) {
+    tempEmptyEl.textContent = 'Sensor Provider Offline — start LibreHardwareMonitor at http://127.0.0.1:8085/data.json';
+  }
+  tempChart.data.labels = [...labels];
+  tempChart.data.datasets[0].data = slice.map(p => p.cpuTempC);
+  tempChart.data.datasets[1].data = slice.map(p => p.predictedPostSwapPeakTempC);
+  tempChart.update('none');
+
+  const hasRam = slice.some(p => p.usedRamMb != null || p.availableRamMb != null);
+  document.getElementById('ramChartEmpty').style.display = hasRam ? 'none' : 'flex';
+  ramChart.data.labels = [...labels];
+  ramChart.data.datasets[0].data = slice.map(p => p.usedRamMb);
+  ramChart.data.datasets[1].data = slice.map(p => p.availableRamMb);
+  ramChart.update('none');
+}
+
+function pushChartTick(d) {
+  const label = ZDT.fmtTime(d.timestamp);
+  const m = d.metrics || {};
+  const p = d.predictive || {};
+  const src = d.sensorSources || {};
+
+  if (m.cpuTempC != null) {
+    document.getElementById('tempChartEmpty').style.display = 'none';
+  } else if (tempChart.data.datasets[0].data.every(v => v == null)) {
+    const emptyEl = document.getElementById('tempChartEmpty');
+    emptyEl.style.display = 'flex';
+    emptyEl.textContent = src.temperatureProviderOnline
+      ? 'LibreHardwareMonitor online, but no CPU temperature sensor found'
+      : 'Sensor Provider Offline — start LibreHardwareMonitor at ' + (src.temperatureProviderUrl || 'http://127.0.0.1:8085/data.json');
+  }
+
+  tempChart.data.labels.push(label);
+  tempChart.data.datasets[0].data.push(m.cpuTempC != null ? m.cpuTempC : null);
+  tempChart.data.datasets[1].data.push(p.predictedPostSwapPeakTempC != null ? p.predictedPostSwapPeakTempC : null);
+  while (tempChart.data.labels.length > MAX_POINTS) {
+    tempChart.data.labels.shift();
+    tempChart.data.datasets.forEach(ds => ds.data.shift());
+  }
+  tempChart.update('none');
+
+  const usedMb = m.usedRamBytes != null ? +(m.usedRamBytes / 1048576).toFixed(1) : null;
+  const availMb = m.availableRamBytes != null ? +(m.availableRamBytes / 1048576).toFixed(1) : null;
+  if (usedMb != null || availMb != null) {
+    document.getElementById('ramChartEmpty').style.display = 'none';
+  }
+  ramChart.data.labels.push(label);
+  ramChart.data.datasets[0].data.push(usedMb);
+  ramChart.data.datasets[1].data.push(availMb);
+  while (ramChart.data.labels.length > MAX_POINTS) {
+    ramChart.data.labels.shift();
+    ramChart.data.datasets.forEach(ds => ds.data.shift());
+  }
+  ramChart.update('none');
+}
+
+function applyHardwareData(d, isInit) {
+  if (!d) return;
+  const m = d.metrics || {};
+  const s = d.safety || {};
+  const p = d.predictive || {};
+  const src = d.sensorSources || {};
+
+  const health = s.healthStatus || 'WARNING';
+  ZDT.setConnection(
+    health === 'CRITICAL' ? 'err' : (health === 'WARNING' ? 'busy' : 'ok'),
+    health.toLowerCase(),
+    m.cpuTempC != null ? `${m.cpuTempC.toFixed(1)}°C · ${fmtBytes(m.availableRamBytes)} free` : `Temp N/A · ${fmtBytes(m.availableRamBytes)} free`
+  );
+
+  document.getElementById('platformBadge').textContent = d.platform || 'OS —';
+  document.getElementById('coresBadge').textContent = (d.cpuCores || '—') + ' logical cores';
+  document.getElementById('pidBadge').textContent = 'pid ' + (d.pid || '—');
+  document.getElementById('diagUpdatedMeta').textContent = 'sampled ' + ZDT.fmtTime(d.timestamp);
+
+  const lhmConnBadge = document.getElementById('lhmConnBadge');
+  const lhmOnline = src.temperatureProviderOnline === true;
+  if (lhmOnline && m.cpuTempC != null) {
+    lhmConnBadge.textContent = 'Sensor: CONNECTED';
+    lhmConnBadge.className = 'badge PASS';
+  } else if (lhmOnline) {
+    lhmConnBadge.textContent = 'Sensor: NO CPU TEMP';
+    lhmConnBadge.className = 'badge WARNING';
+  } else {
+    lhmConnBadge.textContent = 'Sensor: OFFLINE';
+    lhmConnBadge.className = 'badge WARNING';
+  }
+  const lastUpdateTxt = src.lastSuccessfulSensorUpdateMs != null ? ZDT.fmtTime(src.lastSuccessfulSensorUpdateMs) : 'N/A';
+  document.getElementById('lhmLastUpdateBadge').textContent = 'Last Sensor Update: ' + lastUpdateTxt;
+
+  // Health Banner
+  const banner = document.getElementById('healthBanner');
+  banner.className = 'health-banner status-' + health;
+  document.getElementById('bannerHealthText').textContent = health;
+  document.getElementById('bannerHealthReason').textContent = s.healthReason || '—';
+
+  const admBadge = document.getElementById('bannerAdmissionBadge');
+  admBadge.textContent = 'Admission: ' + (s.admissionStatusText || 'N/A');
+  admBadge.className = 'badge ' + (s.normalAdmissionAllowed === true ? 'PASS' : (s.normalAdmissionAllowed === false ? 'CRITICAL' : 'WARNING'));
+
+  const precBadge = document.getElementById('bannerPrecisionBadge');
+  precBadge.textContent = 'Precision: ' + (s.modelPrecision || 'N/A');
+  precBadge.className = 'badge ' + (s.modelPrecision === 'INT8' ? 'PASS' : 'badge-blue');
+
+  document.getElementById('bannerHealingBadge').textContent = 'Self-Healing: ' + (s.selfHealingStatus || 'UNAVAILABLE');
+  document.getElementById('bannerRecoveryBadge').textContent = 'Recovery: ' + (s.recoveryStatus || 'UNAVAILABLE');
+
+  // LibreHardwareMonitor Offline Setup Banner
+  const targetUrl = src.temperatureProviderUrl || 'http://127.0.0.1:8085/data.json';
+  const cfgPort = src.temperatureConfiguredPort || 8085;
+  const offlinePanel = document.getElementById('lhmOfflinePanel');
+  offlinePanel.classList.toggle('visible', !lhmOnline);
+  if (!lhmOnline) {
+    document.getElementById('lhmTargetUrl').textContent = targetUrl;
+    document.getElementById('lhmVerifyUrl').textContent = targetUrl;
+    document.getElementById('lhmPortHint').textContent = String(cfgPort);
+    document.getElementById('lhmErrorDetail').textContent = src.temperatureError || 'Connection refused';
+    const procTxt = src.lhmProcessRunning === true ? 'Running' : (src.lhmProcessRunning === false ? 'Not Running' : 'Unknown');
+    const wsTxt = src.lhmWebServerEnabled === true ? 'Enabled' : (src.lhmWebServerEnabled === false ? 'Disabled' : 'Unknown');
+    const listenTxt = src.lhmListeningPort != null ? String(src.lhmListeningPort) : 'None';
+    document.getElementById('lhmDiagSummary').textContent =
+      `Process: ${procTxt} · Remote Web Server Config: ${wsTxt} · Configured Port: ${cfgPort} · Listening Port: ${listenTxt}`;
+  }
+
+  // Metric Cards
+  const tempEl = document.getElementById('cpuTempValue');
+  tempEl.textContent = m.cpuTempC != null ? m.cpuTempC.toFixed(1) + ' °C' : 'N/A';
+  tempEl.className = 'kpi-value ' + (m.cpuTempC == null ? 'text-muted' : (m.cpuTempC >= 80 ? 'text-red' : (m.cpuTempC >= 78 ? 'text-amber' : 'text-green')));
+  const tempBadge = document.getElementById('tempBadge');
+  if (m.cpuTempC == null) {
+    tempBadge.textContent = lhmOnline ? 'N/A' : 'OFFLINE';
+    tempBadge.className = 'kpi-trend warn';
+  } else if (m.cpuTempC >= 80) {
+    tempBadge.textContent = '>= 80°C';
+    tempBadge.className = 'kpi-trend bad';
+  } else if (m.cpuTempC >= 78) {
+    tempBadge.textContent = '>= 78°C';
+    tempBadge.className = 'kpi-trend warn';
+  } else {
+    tempBadge.textContent = 'SAFE';
+    tempBadge.className = 'kpi-trend up';
+  }
+  document.getElementById('cpuTempSub').textContent = lhmOnline
+    ? ('LibreHardwareMonitor · ' + (src.temperatureSensorLabel || 'No CPU Sensor'))
+    : 'Sensor Provider Offline';
+
+  const heatEl = document.getElementById('heatingRateValue');
+  const trendLabel = m.temperatureTrend || 'N/A';
+  if (m.heatingRateCPerSec != null) {
+    const sign = m.heatingRateCPerSec > 0 ? '+' : '';
+    heatEl.textContent = sign + m.heatingRateCPerSec.toFixed(3) + ' °C/s';
+    heatEl.className = 'kpi-value ' + (m.heatingRateCPerSec > 0.25 ? 'text-amber' : '');
+    const mSign = m.heatingRateCPerMin > 0 ? '+' : '';
+    document.getElementById('heatingRateSub').textContent = `Trend: ${trendLabel} · ${mSign}${Number(m.heatingRateCPerMin || 0).toFixed(1)} °C/min (5s OLS)`;
+    document.getElementById('heatingBadge').textContent = trendLabel;
+  } else {
+    heatEl.textContent = 'N/A';
+    heatEl.className = 'kpi-value text-muted';
+    document.getElementById('heatingRateSub').textContent = m.cpuTempC == null
+      ? (lhmOnline ? 'Temp sensor unavailable (N/A)' : 'Sensor Provider Offline (N/A)')
+      : 'Collecting consecutive readings…';
+    document.getElementById('heatingBadge').textContent = 'N/A';
+  }
+
+  document.getElementById('cpuClockValue').textContent = fmtClock(m.cpuClockMhz);
+  document.getElementById('cpuClockSub').textContent = m.cpuMaxClockMhz != null
+    ? `Base/Max: ${fmtClock(m.cpuMaxClockMhz)}`
+    : 'Source: ' + (src.clockSource || 'Unavailable');
+
+  document.getElementById('availRamValue').textContent = fmtBytes(m.availableRamBytes);
+  document.getElementById('availRamSub').textContent = m.totalRamBytes != null
+    ? `Total: ${fmtBytes(m.totalRamBytes)}`
+    : 'Source: Unavailable';
+  document.getElementById('availRamBadge').textContent = p.ramSufficient === true ? 'SUFFICIENT' : (p.ramSufficient === false ? 'LOW' : 'N/A');
+  document.getElementById('availRamBadge').className = 'kpi-trend ' + (p.ramSufficient === true ? 'up' : (p.ramSufficient === false ? 'bad' : 'warn'));
+
+  document.getElementById('usedRamValue').textContent = fmtBytes(m.usedRamBytes);
+  document.getElementById('usedRamSub').textContent = m.ramUsedPct != null
+    ? `Usage: ${m.ramUsedPct.toFixed(1)}%`
+    : 'Usage: N/A';
+  document.getElementById('usedRamBadge').textContent = m.ramUsedPct != null ? m.ramUsedPct.toFixed(0) + '%' : 'N/A';
+
+  const pfEl = document.getElementById('pageFaultValue');
+  pfEl.textContent = m.pageFaultRatePerSec != null ? Math.round(m.pageFaultRatePerSec).toLocaleString() + '/s' : 'N/A';
+  pfEl.className = 'kpi-value ' + (m.pageFaultRatePerSec != null ? 'text-purple' : 'text-muted');
+  document.getElementById('pageFaultSub').textContent = 'Source: ' + (src.pageFaultSource || 'Unavailable');
+
+  // Predictive Analysis
+  const peakEl = document.getElementById('predPeakTemp');
+  peakEl.textContent = p.predictedPostSwapPeakTempC != null ? p.predictedPostSwapPeakTempC.toFixed(1) + ' °C' : 'N/A';
+  peakEl.className = 'kpi-value ' + (p.predictedPostSwapPeakTempC == null ? 'text-muted' : (p.predictedPostSwapPeakTempC >= 80 ? 'text-red' : (p.predictedPostSwapPeakTempC >= 78 ? 'text-amber' : 'text-green')));
+  document.getElementById('predPeakSub').textContent = `Drain window: ${Number(p.drainWindowSec || 5).toFixed(1)}s`;
+
+  document.getElementById('predDualRam').textContent = fmtBytes(p.estimatedDualSessionRamBytes);
+  document.getElementById('predDualSub').textContent = `Single session: ${fmtBytes(p.estimatedSingleSessionRamBytes)}`;
+
+  const headEl = document.getElementById('predHeadroom');
+  headEl.textContent = fmtBytes(p.availableRamHeadroomBytes);
+  headEl.className = 'kpi-value ' + (p.availableRamHeadroomBytes == null ? 'text-muted' : (p.availableRamHeadroomBytes >= 0 ? 'text-green' : 'text-red'));
+  document.getElementById('predHeadroomSub').textContent = p.ramSufficient === true ? 'Sufficient for dual-session swap' : (p.ramSufficient === false ? 'Insufficient headroom' : 'N/A');
+
+  const safeEl = document.getElementById('predSafetyStatus');
+  safeEl.textContent = health;
+  safeEl.className = 'kpi-value ' + (health === 'NORMAL' ? 'text-green' : (health === 'WARNING' ? 'text-amber' : 'text-red'));
+  document.getElementById('predSafetySub').textContent = 'Admission: ' + (s.admissionStatusText || 'N/A');
+
+  const safetyBadge = document.getElementById('safetyStatusBadge');
+  safetyBadge.textContent = health;
+  safetyBadge.className = 'badge ' + health;
+
+  if (m.ramUsedPct != null) {
+    document.getElementById('ramBarLabel').textContent = `${fmtBytes(m.usedRamBytes)} / ${fmtBytes(m.totalRamBytes)} (${m.ramUsedPct.toFixed(1)}%)`;
+    const fill = document.getElementById('ramBarFill');
+    fill.style.width = Math.min(100, m.ramUsedPct).toFixed(1) + '%';
+    fill.className = 'progress-fill ' + (p.ramSufficient === false || m.ramUsedPct >= 90 ? 'red' : (m.ramUsedPct >= 75 ? 'amber' : 'green'));
+  } else {
+    document.getElementById('ramBarLabel').textContent = 'N/A';
+  }
+
+  if (m.cpuTempC != null) {
+    const rangeTxt = (m.temp60sMinC != null && m.temp60sMaxC != null)
+      ? `${m.temp60sMinC.toFixed(1)}–${m.temp60sMaxC.toFixed(1)} °C (Δ ${m.temp60sDeltaC >= 0 ? '+' : ''}${Number(m.temp60sDeltaC || 0).toFixed(1)}°C)`
+      : 'N/A';
+    document.getElementById('tempTrendSummaryVal').textContent =
+      `${m.cpuTempC.toFixed(1)} °C (Measured) · ${trendLabel} · 60s: ${rangeTxt}`;
+  } else {
+    document.getElementById('tempTrendSummaryVal').textContent = 'N/A (sensor offline or missing)';
+  }
+  document.getElementById('predBasis').textContent = p.predictionBasis || '—';
+  document.getElementById('procBaselineVal').textContent = fmtBytes(p.processBaselineBytes);
+  document.getElementById('modelFileSizeVal').textContent = p.activeModelFileBytes > 0 ? fmtBytes(p.activeModelFileBytes) : 'N/A';
+
+  // Safety Policy & Self-Healing
+  const ruleAdmBadge = document.getElementById('ruleAdmissionBadge');
+  ruleAdmBadge.textContent = s.admissionStatusText || 'N/A';
+  ruleAdmBadge.className = 'badge ' + (s.normalAdmissionAllowed === true ? 'PASS' : (s.normalAdmissionAllowed === false ? 'CRITICAL' : 'WARNING'));
+  document.getElementById('ruleAdmissionDesc').textContent = m.cpuTempC != null
+    ? `Temp ${m.cpuTempC.toFixed(1)}°C (< 80°C) · Headroom ${fmtBytes(p.availableRamHeadroomBytes)}`
+    : `Temp N/A (< 80°C unverified) · Headroom ${fmtBytes(p.availableRamHeadroomBytes)}`;
+
+  document.getElementById('ruleHealingBadge').textContent = s.selfHealingStatus || 'UNAVAILABLE';
+  document.getElementById('ruleHealingDesc').textContent = s.selfHealingTriggered === true
+    ? 'Trigger condition met (>= 78°C or low RAM) · Lifecycle switch UNAVAILABLE'
+    : (s.selfHealingTriggered === false ? 'Not triggered (< 78°C & RAM OK) · Lifecycle switch UNAVAILABLE' : 'Sensor N/A · Lifecycle switch UNAVAILABLE');
+
+  document.getElementById('rulePrecisionBadge').textContent = s.modelPrecision || 'N/A';
+  document.getElementById('precisionPill').textContent = 'Precision: ' + (s.modelPrecision || 'N/A');
+  document.getElementById('rulePrecisionDesc').textContent =
+    `Active: ${s.activeVersionId || 'none'} · INT8 model registered: ${s.int8ModelAvailable ? 'Yes' : 'No'}`;
+
+  document.getElementById('ruleRestoreBadge').textContent = s.recoveryStatus || 'UNAVAILABLE';
+  document.getElementById('ruleRestoreDesc').textContent = s.policyCondition === 'RESTORE_FP32_ELIGIBLE'
+    ? 'FP32 restore criteria met (< 68°C & RAM OK) · Automated recovery UNAVAILABLE'
+    : `Policy state: ${s.policyCondition || 'N/A'} · Automated recovery UNAVAILABLE`;
+
+  document.getElementById('policyNotice').textContent = s.policyDetail || 'Recovery status unavailable.';
+
+  // CPU Core Temperatures & Other CPU Sensors
+  document.getElementById('cpuPackageTempVal').textContent = m.cpuPackageTempC != null ? m.cpuPackageTempC.toFixed(1) + ' °C' : 'N/A';
+  document.getElementById('cpuCoreAvgVal').textContent = m.coreAverageTempC != null ? m.coreAverageTempC.toFixed(1) + ' °C' : 'N/A';
+  const cores = Array.isArray(m.cpuCoreTemps) ? m.cpuCoreTemps : [];
+  document.getElementById('cpuCoreCountBadge').textContent = cores.length + (cores.length === 1 ? ' core' : ' cores');
+  const coreGrid = document.getElementById('cpuCoreTempsGrid');
+  if (cores.length > 0) {
+    coreGrid.innerHTML = cores.map(c => {
+      const cls = c.tempC >= 80 ? 'CRITICAL' : (c.tempC >= 78 ? 'WARNING' : 'PASS');
+      return `<span class="badge ${cls}" style="font-family:var(--font-mono);">${ZDT.esc(c.label)}: ${Number(c.tempC).toFixed(1)} °C</span>`;
+    }).join('');
+  } else {
+    coreGrid.innerHTML = '<span class="mono text-muted" style="font-size:11.5px;">No per-core temperature sensors available (N/A)</span>';
+  }
+
+  document.getElementById('cpuLoadVal').textContent = m.cpuLoadPct != null ? m.cpuLoadPct.toFixed(1) + ' %' : 'N/A';
+  document.getElementById('cpuPowerVal').textContent = m.cpuPackagePowerW != null ? m.cpuPackagePowerW.toFixed(1) + ' W' : 'N/A';
+  document.getElementById('cpuVoltVal').textContent = m.cpuCoreVoltageV != null ? m.cpuCoreVoltageV.toFixed(3) + ' V' : 'N/A';
+
+  const otherSensors = Array.isArray(m.otherCpuSensors) ? m.otherCpuSensors : [];
+  document.getElementById('otherSensorsBadge').textContent = otherSensors.length + ' sensors';
+  const sensorsTbody = document.getElementById('otherCpuSensorsBody');
+  if (otherSensors.length > 0) {
+    sensorsTbody.innerHTML = otherSensors.map(sItem => {
+      const valStr = sItem.value != null ? `${sItem.value} ${sItem.unit || ''}` : (sItem.rawValue || 'N/A');
+      const minMax = (sItem.min || sItem.max) ? `${sItem.min || '—'} / ${sItem.max || '—'}` : 'N/A';
+      return `<tr>
+        <td>${ZDT.esc(sItem.name)}</td>
+        <td class="mono">${ZDT.esc(sItem.type)}</td>
+        <td class="mono">${ZDT.esc(valStr)}</td>
+        <td class="mono text-muted">${ZDT.esc(minMax)}</td>
+      </tr>`;
+    }).join('');
+  } else {
+    sensorsTbody.innerHTML = '<tr><td colspan="4" class="mono text-muted" style="text-align:center; padding:12px;">N/A — no CPU sensor telemetry from LibreHardwareMonitor</td></tr>';
+  }
+
+  // Sensor Diagnostics
+  const tempPortMeta = src.lhmListeningPort || src.temperatureConfiguredPort;
+  document.getElementById('srcTemp').textContent = (src.temperatureSource || 'Unavailable')
+    + (tempPortMeta ? ` (port ${tempPortMeta})` : '');
+  document.getElementById('srcLastSensorUpdate').textContent = src.lastSuccessfulSensorUpdateIso
+    ? `${ZDT.fmtTime(src.lastSuccessfulSensorUpdateMs)} (${src.lastSuccessfulSensorUpdateIso})`
+    : 'N/A';
+  document.getElementById('srcClock').textContent = src.clockSource || 'Unavailable';
+  document.getElementById('srcRam').textContent = src.ramSource || 'Unavailable';
+  document.getElementById('srcPf').textContent = src.pageFaultSource || 'Unavailable';
+  document.getElementById('jvmMemVal').textContent = `${fmtBytes(m.jvmHeapUsedBytes)} / ${fmtBytes(m.jvmNonHeapUsedBytes)}`;
+  document.getElementById('loadedModelsVal').textContent = `${s.loadedVersionsCount ?? 0} loaded (active: ${s.activeVersionId || 'none'})`;
+
+  if (isInit && Array.isArray(d.history) && d.history.length > 0) {
+    hydrateCharts(d.history);
+  } else {
+    pushChartTick(d);
+  }
+}
+
+async function refreshHardware() {
+  if (refreshInFlight) return;
+  refreshInFlight = true;
+  try {
+    const data = await ZDT.fetchJson('/api/hardware/metrics');
+    applyHardwareData(data, true);
+  } catch (e) {
+    ZDT.setConnection('err', 'offline');
+  } finally {
+    refreshInFlight = false;
+  }
+}
+
+ZDT.initShell({
+  activePage: 'hardware',
+  title: 'Hardware Monitoring',
+  breadcrumb: 'Hardware Monitoring',
+  onRefresh: refreshHardware
+});
+initCharts();
+
+ZDT.connectSse('/api/hardware/stream', {
+  events: {
+    init: (d) => applyHardwareData(d, true),
+    tick: (d) => applyHardwareData(d, false)
+  },
+  fallbackFn: refreshHardware,
+  fallbackMs: 500
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshHardware();
+});
+</script>
+</body>
+</html>

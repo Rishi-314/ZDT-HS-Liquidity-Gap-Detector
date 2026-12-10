@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZDT-HS · System History &amp; Audit Ledger</title>
+<link rel="stylesheet" href="/css/zdt-design.css">
+<style>
+  .ledger-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .ledger-toolbar input { flex: 1; min-width: 200px; }
+  .hash-cell {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .payload-box {
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="appSidebar"></aside>
+  <div class="main-wrapper">
+    <header class="topbar" id="appTopbar"></header>
+
+    <main class="page-content">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">System History &amp; Tamper-Evident Audit Ledger</h1>
+          <p class="page-desc">SHA-256 hash-chained governance and hot-swap audit events, alongside full model version lifecycle and swap history.</p>
+        </div>
+        <button type="button" class="btn-primary" onclick="verifyChain()">Verify Ledger Integrity</button>
+      </div>
+
+      <!-- KPI ROW -->
+      <section class="section">
+        <div class="kpi-grid-4">
+          <div class="kpi-card highlight">
+            <div class="kpi-top"><span class="kpi-label">Chain Verification</span><span class="kpi-trend up" id="ledBadge">CHECKING</span></div>
+            <div class="kpi-value text-green" id="ledStatus"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="ledMessage">SHA-256 link check</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Ledger Sequence</span></div>
+            <div class="kpi-value" id="ledSeq"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub">Total immutable events</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Hot Swaps Recorded</span></div>
+            <div class="kpi-value text-purple" id="ledSwaps"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub">Persisted swap transitions</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Session Instances</span></div>
+            <div class="kpi-value text-accent" id="ledVersions"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub">Loaded / closed model sessions</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AUDIT EVENTS TABLE -->
+      <section class="section">
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0;">
+            <div class="panel-title">Cryptographic Audit Ledger <span class="panel-meta" id="auditCountMeta">0 events</span></div>
+          </div>
+          <div class="ledger-toolbar">
+            <input type="text" id="auditSearch" placeholder="Search seq, version, actor, correlation ID, hash, payload…" oninput="renderAuditTable()">
+            <select id="auditTypeFilter" onchange="renderAuditTable()" aria-label="Filter by event type">
+              <option value="ALL">All Event Types</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Seq</th>
+                  <th>Timestamp</th>
+                  <th>Event Type</th>
+                  <th>Version</th>
+                  <th>Actor</th>
+                  <th>Correlation ID</th>
+                  <th>Event Hash</th>
+                </tr>
+              </thead>
+              <tbody id="auditBody">
+                <tr><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SWAP HISTORY + SESSION HISTORY -->
+      <div class="grid-2 section">
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">Swap History</div>
+            <span class="panel-meta" id="swapHistCount">0 swaps</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>From</th><th>To</th><th>Timestamp</th><th>Correlation ID</th></tr></thead>
+              <tbody id="swapHistBody">
+                <tr><td colspan="4" class="text-muted" style="text-align:center; padding:20px;">No swaps recorded</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">Model Session Lifecycle History</div>
+            <span class="panel-meta" id="verHistCount">0 sessions</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Version</th><th>Loaded</th><th>Closed</th><th>Final State</th></tr></thead>
+              <tbody id="verHistBody">
+                <tr><td colspan="4" class="text-muted" style="text-align:center; padding:20px;">No session history</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="/js/zdt-ui.js"></script>
+<script>
+const esc = ZDT.esc;
+let auditEvents = [];
+const expandedSeqs = new Set();
+let ledgerInFlight = false;
+
+function applyAuditEvents(events) {
+  auditEvents = (events || []).slice().reverse();
+  populateTypeFilter(auditEvents);
+  renderAuditTable();
+}
+
+function applyVerifyResult(verify, fromCache) {
+  if (!verify) return;
+  if (!fromCache) ZDT.setConnection('ok', 'live', `seq: ${verify.lastSeq ?? 0}`);
+  const statusEl = document.getElementById('ledStatus');
+  const badgeEl = document.getElementById('ledBadge');
+  statusEl.textContent = verify.ok ? 'VERIFIED' : 'TAMPERED';
+  statusEl.className = 'kpi-value ' + (verify.ok ? 'text-green' : 'text-red');
+  badgeEl.textContent = verify.ok ? 'CHAIN OK' : 'ALERT';
+  badgeEl.className = 'kpi-trend ' + (verify.ok ? 'up' : 'bad');
+  document.getElementById('ledMessage').textContent = verify.message || 'Hash chain intact';
+  document.getElementById('ledSeq').textContent = verify.lastSeq ?? auditEvents.length;
+}
+
+async function refreshLedger() {
+  if (ledgerInFlight) return;
+  ledgerInFlight = true;
+  try {
+    await Promise.all([
+      ZDT.fetchCached('audit_events', '/governance/audit', (events) => applyAuditEvents(events)),
+      ZDT.fetchCached('audit_verify', '/governance/audit/verify', (v, c) => applyVerifyResult(v, c)),
+      ZDT.fetchCached('audit_swaps', '/admin/models/swaps', (swaps) => {
+        document.getElementById('ledSwaps').textContent = (swaps || []).length;
+        renderSwapHistory(swaps || []);
+      }),
+      ZDT.fetchCached('audit_versions', '/admin/models/history', (versions) => {
+        document.getElementById('ledVersions').textContent = (versions || []).length;
+        renderVersionHistory(versions || []);
+      })
+    ]);
+  } catch (e) {
+    ZDT.setConnection('err', 'offline');
+  } finally {
+    ledgerInFlight = false;
+  }
+}
+
+function populateTypeFilter(events) {
+  const sel = document.getElementById('auditTypeFilter');
+  const current = sel.value;
+  const types = Array.from(new Set(events.map(e => e.eventType).filter(Boolean))).sort();
+  sel.innerHTML = '<option value="ALL">All Event Types</option>' +
+    types.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+  if (types.includes(current)) sel.value = current;
+}
+
+function toggleSeq(seq) {
+  if (expandedSeqs.has(seq)) expandedSeqs.delete(seq);
+  else expandedSeqs.add(seq);
+  renderAuditTable();
+}
+
+function renderAuditTable() {
+  const q = (document.getElementById('auditSearch').value || '').trim().toLowerCase();
+  const typeF = document.getElementById('auditTypeFilter').value;
+
+  const filtered = auditEvents.filter(ev => {
+    if (typeF !== 'ALL' && ev.eventType !== typeF) return false;
+    if (q) {
+      const hay = `${ev.seq} ${ev.eventType || ''} ${ev.versionId || ''} ${ev.actor || ''} ${ev.correlationId || ''} ${ev.hash || ''} ${ev.payload || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('auditCountMeta').textContent = `${filtered.length} events`;
+  const tbody = document.getElementById('auditBody');
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-muted" style="text-align:center; padding:24px;">No matching audit events</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.slice(0, 100).map(ev => {
+    const exp = expandedSeqs.has(ev.seq);
+    const shortHash = ev.hash ? ev.hash.slice(0, 14) + '…' : '—';
+    return `
+      <tr class="clickable" onclick="toggleSeq(${ev.seq})">
+        <td class="mono" style="font-weight:600;">#${ev.seq}</td>
+        <td class="mono text-secondary">${ZDT.fmtDateTime(ev.timestamp)}</td>
+        <td><span class="badge badge-blue">${esc(ev.eventType)}</span></td>
+        <td class="mono">${esc(ev.versionId || '—')}</td>
+        <td class="mono text-secondary">${esc(ev.actor || '—')}</td>
+        <td class="mono text-muted" style="font-size:11px;">${esc(ev.correlationId || '—')}</td>
+        <td class="hash-cell">${esc(shortHash)}</td>
+      </tr>
+      ${exp ? `
+        <tr>
+          <td colspan="7" style="background:var(--bg-surface-2); padding:10px 14px;">
+            <div class="mono" style="font-size:11px; color:var(--text-secondary);">
+              prevHash: ${esc(ev.prevHash || '—')} &nbsp;|&nbsp; hash: ${esc(ev.hash || '—')}
+            </div>
+            <div class="payload-box">${esc(ev.payload || '{}')}</div>
+          </td>
+        </tr>` : ''}`;
+  }).join('');
+}
+
+function renderSwapHistory(swaps) {
+  document.getElementById('swapHistCount').textContent = `${swaps.length} swaps`;
+  const tbody = document.getElementById('swapHistBody');
+  if (!swaps.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-muted" style="text-align:center; padding:20px;">No swaps recorded</td></tr>';
+    return;
+  }
+  tbody.innerHTML = swaps.slice(0, 30).map(s => `
+    <tr>
+      <td class="mono text-secondary">${esc(s.from || '—')}</td>
+      <td class="mono" style="font-weight:600;">${esc(s.to)}</td>
+      <td class="mono text-secondary">${ZDT.fmtTime(s.at)}</td>
+      <td class="mono text-muted" style="font-size:11px;">${esc(s.correlationId || '—')}</td>
+    </tr>`).join('');
+}
+
+function renderVersionHistory(versions) {
+  document.getElementById('verHistCount').textContent = `${versions.length} sessions`;
+  const tbody = document.getElementById('verHistBody');
+  if (!versions.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-muted" style="text-align:center; padding:20px;">No session history</td></tr>';
+    return;
+  }
+  tbody.innerHTML = versions.slice(0, 30).map(v => `
+    <tr>
+      <td class="mono" style="font-weight:600;">${esc(v.versionId)}</td>
+      <td class="mono text-secondary">${ZDT.fmtTime(v.loadedAt)}</td>
+      <td class="mono text-secondary">${v.closedAt ? ZDT.fmtTime(v.closedAt) : 'active'}</td>
+      <td><span class="badge ${esc(v.finalState || 'ACTIVE')}">${esc(v.finalState || 'ACTIVE')}</span></td>
+    </tr>`).join('');
+}
+
+async function verifyChain() {
+  try {
+    const res = await ZDT.fetchJson('/governance/audit/verify');
+    ZDT.toast(res.ok ? `Ledger verified (seq ${res.lastSeq})` : `Verification failed: ${res.message}`, res.ok ? 'ok' : 'err');
+    refreshLedger();
+  } catch (e) {
+    ZDT.toast('Verification error: ' + e.message, 'err');
+  }
+}
+
+ZDT.initShell({
+  activePage: 'audit',
+  title: 'System History & Ledger',
+  breadcrumb: 'System History & Ledger',
+  onRefresh: refreshLedger
+});
+refreshLedger();
+</script>
+</body>
+</html>

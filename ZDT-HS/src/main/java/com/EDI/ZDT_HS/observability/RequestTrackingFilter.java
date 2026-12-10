@@ -39,6 +39,7 @@ public class RequestTrackingFilter extends OncePerRequestFilter {
                                     FilterChain chain) throws ServletException, IOException {
         String path = req.getRequestURI();
         if (path.startsWith("/actuator") || path.startsWith("/api/dashboard")
+                || path.startsWith("/api/liquidity/monitor")
                 || path.startsWith("/h2-console")
                 || path.endsWith(".html") || path.endsWith(".js")
                 || path.endsWith(".css") || path.endsWith(".ico")) {

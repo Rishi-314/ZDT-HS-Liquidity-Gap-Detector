@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZDT-HS · Model Management</title>
+<link rel="stylesheet" href="/css/zdt-design.css">
+<style>
+  .reg-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr 1fr 1.4fr auto;
+    gap: 10px;
+    align-items: end;
+  }
+  .field-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .field-wrap label {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+  @media (max-width: 1000px) {
+    .reg-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 600px) {
+    .reg-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="appSidebar"></aside>
+  <div class="main-wrapper">
+    <header class="topbar" id="appTopbar"></header>
+
+    <main class="page-content">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Model Management &amp; Registry</h1>
+          <p class="page-desc">Governed ONNX model registry, SHA-256 integrity verification, approval workflow, and runtime slot loading/swapping.</p>
+        </div>
+      </div>
+
+      <!-- KPI SUMMARY -->
+      <section class="section">
+        <div class="kpi-grid-4">
+          <div class="kpi-card highlight">
+            <div class="kpi-top"><span class="kpi-label">Active Runtime Slot</span></div>
+            <div class="kpi-value" id="mmActiveSlot"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub">Primary /infer target</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Governed Versions</span></div>
+            <div class="kpi-value" id="mmGovTotal"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub">Registered in H2</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Approved</span></div>
+            <div class="kpi-value text-green" id="mmApproved"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub">Eligible for hot-swap</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Loaded Runtime Slots</span></div>
+            <div class="kpi-value text-accent" id="mmLoaded"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub">Active ONNX sessions</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- REGISTER VERSION -->
+      <section class="section">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Register New Governed Model Version</div>
+            <span class="panel-meta">POST /governance/versions</span>
+          </div>
+          <form onsubmit="registerVersion(event)" class="reg-grid">
+            <div class="field-wrap">
+              <label for="regVersionId">Version ID</label>
+              <input id="regVersionId" type="text" placeholder="e.g. v3" required>
+            </div>
+            <div class="field-wrap">
+              <label for="regPath">ONNX Source Path</label>
+              <input id="regPath" type="text" placeholder="classpath:models/model-v3.onnx" required>
+            </div>
+            <div class="field-wrap">
+              <label for="regActor">Actor</label>
+              <input id="regActor" type="text" value="release-engineer" required>
+            </div>
+            <div class="field-wrap">
+              <label for="regReason">Change Reason</label>
+              <input id="regReason" type="text" placeholder="Release candidate">
+            </div>
+            <button type="submit" class="btn-primary">Register</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- GOVERNED VERSIONS TABLE -->
+      <section class="section">
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">Governed Model Registry</div>
+            <input type="text" id="modelSearch" placeholder="Filter versions, status, SHA-256…" oninput="renderVersionsTable()" style="width:240px; height:28px;">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Version ID</th>
+                  <th>Status</th>
+                  <th>SHA-256</th>
+                  <th>Shapes (In / Out)</th>
+                  <th>Source Path</th>
+                  <th>Registered</th>
+                  <th style="text-align:right;">Governance &amp; Runtime Actions</th>
+                </tr>
+              </thead>
+              <tbody id="govVersionsBody">
+                <tr><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- RUNTIME LOADED VERSIONS -->
+      <section class="section">
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">Active Runtime ONNX Sessions</div>
+            <span class="panel-meta" id="runtimeCountMeta">0 loaded</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Version ID</th>
+                  <th>Instance</th>
+                  <th>Lifecycle State</th>
+                  <th>Active Leases</th>
+                  <th style="text-align:right;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="runtimeVersionsBody">
+                <tr><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="/js/zdt-ui.js"></script>
+<script>
+const esc = ZDT.esc;
+let govVersions = [];
+let runtimeState = null;
+let modelsRefreshInFlight = false;
+
+function applyGovData(gov, fromCache) {
+  govVersions = gov || [];
+  document.getElementById('mmGovTotal').textContent = govVersions.length;
+  document.getElementById('mmApproved').textContent = govVersions.filter(v => v.status === 'APPROVED').length;
+  renderVersionsTable();
+}
+
+function applyRuntimeData(rt, fromCache) {
+  if (!rt) return;
+  runtimeState = rt;
+  if (!fromCache) {
+    ZDT.setConnection('ok', 'live', `active: ${rt.currentVersion || '—'}`);
+  }
+  document.getElementById('mmActiveSlot').textContent = rt.currentVersion || '—';
+  document.getElementById('mmLoaded').textContent = (rt.versions || []).length;
+  renderRuntimeTable(rt.versions || [], rt.currentVersion);
+}
+
+async function refreshAll() {
+  if (modelsRefreshInFlight) return;
+  modelsRefreshInFlight = true;
+  try {
+    await Promise.all([
+      ZDT.fetchCached('models_gov', '/governance/versions', (gov, c) => applyGovData(gov, c)),
+      ZDT.fetchCached('models_rt', '/api/dashboard/state', (rt, c) => applyRuntimeData(rt, c))
+    ]);
+  } catch (e) {
+    ZDT.setConnection('err', 'offline');
+  } finally {
+    modelsRefreshInFlight = false;
+  }
+}
+
+function renderVersionsTable() {
+  const q = (document.getElementById('modelSearch').value || '').trim().toLowerCase();
+  const filtered = govVersions.filter(v => {
+    if (!q) return true;
+    return `${v.versionId || ''} ${v.status || ''} ${v.sha256 || ''} ${v.sourcePath || ''}`.toLowerCase().includes(q);
+  });
+
+  const tbody = document.getElementById('govVersionsBody');
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-muted" style="text-align:center; padding:24px;">No matching governed versions</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(v => {
+    const sha = v.sha256 ? v.sha256.slice(0, 12) : '—';
+    const shapes = `${v.inputShape || '—'} → ${v.outputShape || '—'}`;
+    const canLoad = v.status === 'APPROVED' || v.status === 'VALIDATED' || v.status === 'REGISTERED';
+    return `
+      <tr>
+        <td class="mono" style="font-weight:600;">${esc(v.versionId)}</td>
+        <td><span class="badge ${esc(v.status)}">${esc(v.status)}</span></td>
+        <td class="mono text-secondary" title="${esc(v.sha256 || '')}">${esc(sha)}</td>
+        <td class="mono text-secondary" style="font-size:11px;">${esc(shapes)}</td>
+        <td class="mono text-muted" style="font-size:11px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(v.sourcePath || '')}">${esc(v.sourcePath || '—')}</td>
+        <td class="mono text-muted" style="font-size:11px;">${esc(v.registeredBy || '—')}</td>
+        <td style="text-align:right; white-space:nowrap;">
+          <button type="button" class="btn-xs" onclick="validateVer('${esc(v.versionId)}')">Validate</button>
+          <button type="button" class="btn-xs btn-success" onclick="approveVer('${esc(v.versionId)}')">Approve</button>
+          <button type="button" class="btn-xs btn-danger" onclick="rejectVer('${esc(v.versionId)}')">Reject</button>
+          ${canLoad ? `<button type="button" class="btn-xs btn-primary" onclick="loadVer('${esc(v.versionId)}', '${esc(v.sourcePath || '')}')">Load</button>` : ''}
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+function renderRuntimeTable(versions, currentId) {
+  document.getElementById('runtimeCountMeta').textContent = `${versions.length} loaded`;
+  const tbody = document.getElementById('runtimeVersionsBody');
+  if (!versions.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-muted" style="text-align:center; padding:24px;">No active runtime sessions</td></tr>';
+    return;
+  }
+  tbody.innerHTML = versions.map(v => {
+    const isCur = v.id === currentId;
+    return `
+      <tr>
+        <td class="mono" style="font-weight:600;">${esc(v.id)} ${isCur ? '<span class="badge ROUTED" style="margin-left:6px;">CURRENT</span>' : ''}</td>
+        <td class="mono text-secondary">${esc(v.instance)}</td>
+        <td><span class="badge ${esc(v.state)}">${esc(v.state)}</span></td>
+        <td class="mono">${v.activeRequests || 0}</td>
+        <td style="text-align:right;">
+          <button type="button" class="btn-xs btn-primary" ${isCur ? 'disabled' : ''} onclick="swapVer('${esc(v.id)}')">Swap Active</button>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+async function registerVersion(e) {
+  e.preventDefault();
+  const versionId = document.getElementById('regVersionId').value.trim();
+  const path = document.getElementById('regPath').value.trim();
+  const actor = document.getElementById('regActor').value.trim() || 'operator';
+  const reason = document.getElementById('regReason').value.trim();
+  const qs = new URLSearchParams({ versionId, path, actor, ...(reason ? { reason } : {}) });
+  try {
+    await ZDT.fetchJson(`/governance/versions?${qs.toString()}`, { method: 'POST' });
+    ZDT.toast(`Registered version ${versionId}`, 'ok');
+    e.target.reset();
+    document.getElementById('regActor').value = actor;
+    refreshAll();
+  } catch (err) {
+    ZDT.toast('Registration failed: ' + err.message, 'err');
+  }
+}
+
+async function validateVer(id) {
+  const row = govVersions.find(v => v.versionId === id);
+  const prev = row ? row.status : null;
+  if (row) { row.status = 'VALIDATED'; renderVersionsTable(); }
+  try {
+    await ZDT.fetchJson(`/governance/versions/${encodeURIComponent(id)}/validate?actor=web-console`, { method: 'POST' });
+    ZDT.toast(`Validated ${id}`, 'ok');
+    refreshAll();
+  } catch (err) {
+    if (row && prev) { row.status = prev; renderVersionsTable(); }
+    ZDT.toast('Validation failed: ' + err.message, 'err');
+  }
+}
+
+async function approveVer(id) {
+  const row = govVersions.find(v => v.versionId === id);
+  const prev = row ? row.status : null;
+  if (row) { row.status = 'APPROVED'; document.getElementById('mmApproved').textContent = govVersions.filter(v => v.status === 'APPROVED').length; renderVersionsTable(); }
+  try {
+    await ZDT.fetchJson(`/governance/versions/${encodeURIComponent(id)}/approve?actor=web-console&comment=approved-via-console`, { method: 'POST' });
+    ZDT.toast(`Approved ${id}`, 'ok');
+    refreshAll();
+  } catch (err) {
+    if (row && prev) { row.status = prev; renderVersionsTable(); }
+    ZDT.toast('Approval failed: ' + err.message, 'err');
+  }
+}
+
+async function rejectVer(id) {
+  const ok = await ZDT.confirm({
+    title: `Reject Model ${id}?`,
+    message: `Rejecting ${id} marks it REJECTED in governance and records an audit event.`,
+    confirmText: 'Reject Version',
+    danger: true
+  });
+  if (!ok) return;
+  const row = govVersions.find(v => v.versionId === id);
+  const prev = row ? row.status : null;
+  if (row) { row.status = 'REJECTED'; renderVersionsTable(); }
+  try {
+    await ZDT.fetchJson(`/governance/versions/${encodeURIComponent(id)}/reject?actor=web-console&reason=rejected-via-console`, { method: 'POST' });
+    ZDT.toast(`Rejected ${id}`, 'warn');
+    refreshAll();
+  } catch (err) {
+    if (row && prev) { row.status = prev; renderVersionsTable(); }
+    ZDT.toast('Rejection failed: ' + err.message, 'err');
+  }
+}
+
+async function loadVer(id, path) {
+  ZDT.toast(`Loading ${id}…`, 'info');
+  try {
+    const res = await fetch(`/admin/models/load?versionId=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`, { method: 'POST' });
+    if (!res.ok) throw new Error(await res.text());
+    ZDT.toast(`Loaded ${id} into runtime`, 'ok');
+    refreshAll();
+  } catch (err) {
+    ZDT.toast('Load failed: ' + err.message, 'err');
+  }
+}
+
+async function swapVer(id) {
+  const prevId = document.getElementById('mmActiveSlot').textContent;
+  document.getElementById('mmActiveSlot').textContent = id;
+  if (runtimeState) renderRuntimeTable(runtimeState.versions || [], id);
+  try {
+    const res = await fetch(`/admin/models/swap?versionId=${encodeURIComponent(id)}`, { method: 'POST' });
+    if (!res.ok) throw new Error(await res.text());
+    ZDT.toast(`Swapped active version to ${id}`, 'ok');
+    refreshAll();
+  } catch (err) {
+    document.getElementById('mmActiveSlot').textContent = prevId;
+    if (runtimeState) renderRuntimeTable(runtimeState.versions || [], prevId);
+    ZDT.toast('Swap failed: ' + err.message, 'err');
+  }
+}
+
+ZDT.initShell({
+  activePage: 'models',
+  title: 'Model Management',
+  breadcrumb: 'Model Management',
+  onRefresh: refreshAll
+});
+refreshAll();
+ZDT.connectSse('/api/dashboard/stream', {
+  events: {
+    init: (d) => applyRuntimeData(d.state, false),
+    tick: (d) => applyRuntimeData(d.state, false)
+  },
+  fallbackFn: refreshAll,
+  fallbackMs: 4000
+});
+</script>
+</body>
+</html>

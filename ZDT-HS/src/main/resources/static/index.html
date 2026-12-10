@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZDT-HS · Unified Monitor</title>
+<link rel="stylesheet" href="/css/zdt-design.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  .controls-grid {
+    display: grid;
+    grid-template-columns: 1.1fr 1.25fr 1.15fr;
+    gap: 14px;
+  }
+  .control-group {
+    background: var(--bg-surface-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .control-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+  .control-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    align-items: center;
+  }
+
+  .model-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: border-color var(--transition), background var(--transition);
+    height: 100%;
+  }
+  .model-card:hover { border-color: var(--border-default); }
+  .model-card.routed {
+    border-color: var(--accent-border);
+    background: linear-gradient(180deg, rgba(59, 130, 246, 0.07) 0%, var(--bg-surface) 100%);
+  }
+  .model-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .model-title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+  }
+  .model-arch {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+    min-height: 16px;
+  }
+  .model-badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .model-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .decision-banner {
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    border: 1px solid var(--border-default);
+    background: var(--bg-surface-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .decision-banner.gap {
+    background: var(--red-soft);
+    border-color: var(--red-border);
+  }
+  .decision-banner.nogap {
+    background: var(--green-soft);
+    border-color: var(--green-border);
+  }
+  .decision-title {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .decision-banner.gap .decision-title { color: #FCA5A5; }
+  .decision-banner.nogap .decision-title { color: #6EE7B7; }
+  .decision-sub {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+
+  .telemetry-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 14px;
+  }
+  .gauge-block { margin-bottom: 10px; }
+  .gauge-block:last-child { margin-bottom: 0; }
+  .gauge-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    margin-bottom: 5px;
+  }
+
+  .compare-table td, .compare-table th { padding: 7px 10px; }
+
+  .alert-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .alert-toolbar input[type="text"] {
+    flex: 1;
+    min-width: 140px;
+    height: 28px;
+    font-size: 12px;
+  }
+  .alert-toolbar select {
+    height: 28px;
+    font-size: 11.5px;
+    padding: 0 8px;
+  }
+  .alert-feed {
+    max-height: 410px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .alert-row {
+    border: 1px solid var(--border-subtle);
+    border-left: 3px solid var(--border-default);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-2);
+    padding: 8px 11px;
+    transition: border-color var(--transition), background var(--transition);
+  }
+  .alert-row.sev-CRITICAL { border-left-color: var(--red); }
+  .alert-row.sev-WARN { border-left-color: var(--amber); }
+  .alert-row.sev-INFO { border-left-color: var(--accent); }
+  .alert-row.acked { opacity: 0.7; background: var(--bg-surface); }
+  .alert-summary-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .alert-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+  }
+  .alert-desc {
+    font-size: 12px;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .alert-right {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+  .alert-details {
+    display: none;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+  .alert-row.expanded .alert-details { display: block; }
+  .alert-row.expanded .alert-desc { white-space: normal; }
+
+  .table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .table-toolbar select, .table-toolbar input {
+    height: 28px;
+    font-size: 11.5px;
+    padding: 0 8px;
+  }
+  .pagination-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  @media (max-width: 1200px) {
+    .controls-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .telemetry-split { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="appSidebar"></aside>
+  <div class="main-wrapper">
+    <header class="topbar" id="appTopbar"></header>
+
+    <main class="page-content">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Unified Liquidity &amp; Hot-Swap Monitor</h1>
+          <p class="page-desc">Real-time multi-model liquidity gap inference, spectral routing, behavioral drift detection, and ZDT-HS lifecycle telemetry.</p>
+        </div>
+      </div>
+
+      <!-- A. SYSTEM OVERVIEW KPI GRID -->
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">System Overview</h2>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-card highlight">
+            <div class="kpi-top">
+              <span class="kpi-label">Active Routed Model</span>
+              <span class="kpi-trend" id="kpiRoutingBadge">AUTO</span>
+            </div>
+            <div class="kpi-value" id="heroActiveModel"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="heroRegime">Regime: NORMAL</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Total Detections</span>
+              <span class="kpi-trend" id="kpiBufferTrend">0/15 buf</span>
+            </div>
+            <div class="kpi-value" id="heroTotalDetections"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="heroBuffer">Buffer: 0 / 15 ticks</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Liquidity Gaps</span>
+              <span class="kpi-trend" id="kpiGapRate">0.0%</span>
+            </div>
+            <div class="kpi-value text-red" id="heroGaps"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="heroThreshold">Threshold: 0.9976</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Open Alerts</span>
+              <span class="kpi-trend" id="kpiAlertBadge">CLEAR</span>
+            </div>
+            <div class="kpi-value text-amber" id="heroAlerts"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub">Unacknowledged changes</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">ZDT-HS Hot Swaps</span>
+              <span class="kpi-trend" id="kpiSwapBadge">0 quar</span>
+            </div>
+            <div class="kpi-value text-purple" id="heroSwaps"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="heroEvicts">evicted: 0 · quar: 0</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Audit Ledger</span>
+              <span class="kpi-trend up" id="kpiAuditTrend">HASH OK</span>
+            </div>
+            <div class="kpi-value text-green" id="heroAudit" style="font-size:18px;"><span class="skeleton skeleton-kpi"></span></div>
+            <div class="kpi-sub" id="heroAuditSeq">seq: 0</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- B. DETECTION & ROUTER CONTROLS -->
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">Detection &amp; Router Controls</h2>
+          <span class="panel-meta" id="activeConfigMeta">AUTO · threshold 0.9976</span>
+        </div>
+        <div class="controls-grid">
+          <div class="control-group">
+            <div class="control-group-head">
+              <span>Inference Execution</span>
+              <span class="mono" id="autoDetectStateLabel">MANUAL</span>
+            </div>
+            <div class="control-row">
+              <button type="button" class="btn-primary" onclick="runDetect()">Detect Next Tick</button>
+              <button type="button" id="autoDetectBtn" onclick="toggleAutoDetect()">Auto-Detect (1.5s)</button>
+              <button type="button" onclick="runCompare()">Compare All 4 Models</button>
+              <button type="button" class="btn-danger" onclick="clearBuffer()">Clear Buffer</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-group-head">
+              <span>Scenario Simulation</span>
+              <span class="mono" id="activeScenarioLabel">Scenario: NONE</span>
+            </div>
+            <div class="control-row" id="scenarioButtons">
+              <button type="button" class="btn-sm" data-scenario="NORMAL" onclick="runScenario('NORMAL')">Normal</button>
+              <button type="button" class="btn-sm btn-warn" data-scenario="SPREAD_SPIKE" onclick="runScenario('SPREAD_SPIKE')">Spread Spike</button>
+              <button type="button" class="btn-sm btn-warn" data-scenario="DEPTH_COLLAPSE" onclick="runScenario('DEPTH_COLLAPSE')">Depth Collapse</button>
+              <button type="button" class="btn-sm" data-scenario="VOLATILE_TREND" onclick="runScenario('VOLATILE_TREND')">Volatile Trend</button>
+              <button type="button" class="btn-sm btn-danger" data-scenario="CHAOTIC_SHOCK" onclick="runScenario('CHAOTIC_SHOCK')">Chaotic Shock</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-group-head">
+              <span>Router &amp; Threshold</span>
+              <span class="mono" id="routerTargetLabel">Spectral Auto</span>
+            </div>
+            <div class="control-row">
+              <select id="routingModeSelect" onchange="applyRoutingConfig()" aria-label="Routing mode">
+                <option value="AUTO">AUTO (Spectral)</option>
+                <option value="PINNED">PINNED</option>
+              </select>
+              <select id="pinnedModelSelect" onchange="applyRoutingConfig()" aria-label="Pinned model">
+                <option value="tcn">TCN</option>
+                <option value="rnn">RNN</option>
+                <option value="lstm">LSTM</option>
+                <option value="hybrid">HYBRID</option>
+              </select>
+              <input id="thresholdInput" type="number" step="0.001" min="0.01" max="0.9999" value="0.9976" style="width:88px;" aria-label="Gap probability threshold">
+              <button type="button" class="btn-sm btn-primary" onclick="applyThreshold()">Set</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- C. MODEL MONITORING -->
+      <section class="section">
+        <div class="section-header">
+          <h2 class="section-title">Model Monitoring · Status, Drift &amp; ZDT-HS Lifecycle</h2>
+          <span class="panel-meta">4 ONNX slots</span>
+        </div>
+        <div class="grid-4" id="modelCardsGrid">
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+        </div>
+      </section>
+
+      <!-- D & E + F: LATEST DETECTION + COMPARISON | ALERTS -->
+      <div class="grid-2-wide section">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Latest Detection Details</div>
+            <span class="panel-meta" id="latestTickMeta">ready</span>
+          </div>
+
+          <div id="decisionBanner" class="decision-banner">
+            <div>
+              <div class="decision-title" id="decisionText">READY FOR INFERENCE</div>
+              <div class="decision-sub" id="decisionSub">Trigger "Detect Next Tick" or simulate a market scenario</div>
+            </div>
+            <span id="confidenceBadge" class="badge badge-neutral">—</span>
+          </div>
+
+          <div class="telemetry-split">
+            <div>
+              <div class="gauge-block">
+                <div class="gauge-head">
+                  <span class="text-secondary">AI Gap Probability</span>
+                  <span class="mono" id="aiProbVal">0.00%</span>
+                </div>
+                <div class="progress-track"><div id="aiProbBar" class="progress-fill" style="width:0%"></div></div>
+              </div>
+              <div class="gauge-block">
+                <div class="gauge-head">
+                  <span class="text-secondary">Spread Z-Score (&gt;3.5)</span>
+                  <span class="mono" id="spreadZVal">0.00</span>
+                </div>
+                <div class="progress-track"><div id="spreadZBar" class="progress-fill amber" style="width:0%"></div></div>
+              </div>
+              <div class="gauge-block">
+                <div class="gauge-head">
+                  <span class="text-secondary">Depth Z-Score (&lt;-2.5)</span>
+                  <span class="mono" id="depthZVal">0.00</span>
+                </div>
+                <div class="progress-track"><div id="depthZBar" class="progress-fill" style="width:0%"></div></div>
+              </div>
+            </div>
+
+            <div>
+              <div class="kv-row"><span class="kv-k">Best Bid / Ask</span><span class="kv-v" id="bidAskVal">—</span></div>
+              <div class="kv-row"><span class="kv-k">Spread / Depth</span><span class="kv-v" id="spreadDepthVal">—</span></div>
+              <div class="kv-row"><span class="kv-k">Spectral Volatility</span><span class="kv-v" id="specVolVal">0.00000</span></div>
+              <div class="kv-row"><span class="kv-k">Trend / High-Freq</span><span class="kv-v" id="specTrendVal">0.000 / 0.000</span></div>
+              <div class="kv-row"><span class="kv-k">Rule Triggered</span><span class="kv-v" id="ruleTriggerVal">NO</span></div>
+              <div class="kv-row"><span class="kv-k">Inference Latency</span><span class="kv-v" id="latencyVal">—</span></div>
+            </div>
+          </div>
+
+          <!-- E. FOUR-MODEL COMPARISON -->
+          <div class="panel-head" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-subtle);">
+            <div class="panel-title">Four-Model Comparison</div>
+            <span class="badge badge-neutral" id="compareSpreadBadge">not run</span>
+          </div>
+          <div class="table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Probability</th>
+                  <th>Decision</th>
+                  <th style="text-align:right;">Latency</th>
+                </tr>
+              </thead>
+              <tbody id="compareTableBody">
+                <tr><td class="mono" style="font-weight:600;">RNN</td><td class="mono" id="cmp-prob-rnn">—</td><td id="cmp-dec-rnn">—</td><td class="mono" style="text-align:right;" id="cmp-lat-rnn">—</td></tr>
+                <tr><td class="mono" style="font-weight:600;">LSTM</td><td class="mono" id="cmp-prob-lstm">—</td><td id="cmp-dec-lstm">—</td><td class="mono" style="text-align:right;" id="cmp-lat-lstm">—</td></tr>
+                <tr><td class="mono" style="font-weight:600;">HYBRID</td><td class="mono" id="cmp-prob-hybrid">—</td><td id="cmp-dec-hybrid">—</td><td class="mono" style="text-align:right;" id="cmp-lat-hybrid">—</td></tr>
+                <tr><td class="mono" style="font-weight:600;">TCN</td><td class="mono" id="cmp-prob-tcn">—</td><td id="cmp-dec-tcn">—</td><td class="mono" style="text-align:right;" id="cmp-lat-tcn">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- F. ALERTS & CHANGE DETECTION -->
+        <div class="panel" style="display:flex; flex-direction:column;">
+          <div class="panel-head">
+            <div class="panel-title">Alerts &amp; Change Detection <span class="panel-meta" id="alertsCountMeta">0</span></div>
+            <button type="button" class="btn-sm" onclick="ackAll()">Acknowledge All</button>
+          </div>
+          <div class="alert-toolbar">
+            <input type="text" id="alertSearch" placeholder="Search alerts, model, correlation ID…" oninput="renderFilteredChanges()">
+            <select id="severityFilter" onchange="renderFilteredChanges()" aria-label="Filter by severity">
+              <option value="ALL">All Severities</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="WARN">WARN</option>
+              <option value="INFO">INFO</option>
+            </select>
+            <select id="changeFilter" onchange="renderFilteredChanges()" aria-label="Filter by category">
+              <option value="ALL">All Categories</option>
+              <option value="LIQUIDITY_GAP">Liquidity Gaps</option>
+              <option value="PROBABILITY_DRIFT">Probability Drift</option>
+              <option value="MODEL_DISAGREEMENT">Model Disagreement</option>
+              <option value="REGIME_SHIFT">Regime Shifts</option>
+              <option value="ROUTING_SWITCH">Routing Switches</option>
+              <option value="RULE_AI_DIVERGENCE">Rule/AI Divergence</option>
+              <option value="LATENCY_SPIKE">Latency Spikes</option>
+              <option value="HOT_SWAP">Hot Swaps</option>
+              <option value="LIFECYCLE_CHANGE">Lifecycle Changes</option>
+              <option value="ASSESSMENT_CHECK">Assessments</option>
+              <option value="CONFIG_CHANGE">Config Changes</option>
+            </select>
+          </div>
+          <div class="alert-feed" id="changesFeed">
+            <div class="mono text-muted" style="padding:24px; text-align:center;">No change events recorded yet</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- G. MONITORING CHARTS -->
+      <div class="grid-2 section">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Gap Probability &amp; Spread Z-Score Over Time</div>
+            <span class="panel-meta">last 25 ticks</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="probChart"></canvas>
+            <div class="chart-empty" id="probChartEmpty">Run "Detect Next Tick" to populate probability telemetry</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Inference Latency Over Time (ms)</div>
+            <span class="panel-meta">ZDT-HS lease-pinned ONNX</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="latChart"></canvas>
+            <div class="chart-empty" id="latChartEmpty">Latency samples will appear after first inference</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- H & I: MONITORING HISTORY & ZDT-HS AUDIT -->
+      <div class="grid-2-wide section">
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 16px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">Monitoring History (H2 Persisted) <span class="panel-meta" id="historyCountBadge">0 records</span></div>
+            <div class="table-toolbar">
+              <select id="histModelFilter" onchange="historyPage=1; renderHistoryTable()" aria-label="Filter history by model">
+                <option value="ALL">All Models</option>
+                <option value="rnn">RNN</option>
+                <option value="lstm">LSTM</option>
+                <option value="hybrid">HYBRID</option>
+                <option value="tcn">TCN</option>
+              </select>
+              <select id="histDecisionFilter" onchange="historyPage=1; renderHistoryTable()" aria-label="Filter history by decision">
+                <option value="ALL">All Decisions</option>
+                <option value="GAP">GAP</option>
+                <option value="NO GAP">NO GAP</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="sortable" onclick="sortHistory('detectedAt')">Time</th>
+                  <th class="sortable" onclick="sortHistory('modelUsed')">Model</th>
+                  <th class="sortable" onclick="sortHistory('marketRegime')">Regime</th>
+                  <th class="sortable" onclick="sortHistory('aiProbability')">Prob</th>
+                  <th class="sortable" onclick="sortHistory('spreadZ')">Spread Z</th>
+                  <th class="sortable" onclick="sortHistory('decision')">Decision</th>
+                  <th class="sortable" onclick="sortHistory('latencyMs')" style="text-align:right;">Lat (ms)</th>
+                </tr>
+              </thead>
+              <tbody id="historyBody">
+                <tr><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pagination-bar">
+            <span id="historyPageInfo">Page 1 of 1</span>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn-xs" id="histPrevBtn" onclick="changeHistoryPage(-1)">Prev</button>
+              <button type="button" class="btn-xs" id="histNextBtn" onclick="changeHistoryPage(1)">Next</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="panel-head" style="padding:14px 16px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+            <div class="panel-title">ZDT-HS Swap &amp; Governance History</div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="badge badge-neutral" id="auditBadge">checking…</span>
+              <a href="/audit.html" class="icon-btn" style="padding:2px 8px; font-size:11px; text-decoration:none;">Full Ledger</a>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>From</th><th>To</th><th>Time</th><th>Correlation ID</th></tr>
+              </thead>
+              <tbody id="swapsBody">
+                <tr><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script src="/js/zdt-ui.js"></script>
+<script>
+const API = {
+  state: () => '/api/liquidity/monitor/state',
+  detect: () => '/api/liquidity/detect',
+  compare: () => '/api/liquidity/compare',
+  clear: () => '/api/liquidity/clear',
+  config: () => '/api/liquidity/config',
+  hotswap: () => '/api/liquidity/hotswap',
+  assess: (type) => `/api/liquidity/assess/${type}`,
+  ack: (id) => `/api/liquidity/alerts/${id}/ack`,
+  ackAll: () => '/api/liquidity/alerts/ack-all'
+};
+
+let autoTimer = null;
+let probChart = null;
+let latChart = null;
+let activeScenario = null;
+
+let cachedChanges = [];
+const expandedAlertIds = new Set();
+
+let cachedDetections = [];
+let historySortKey = 'detectedAt';
+let historySortAsc = false;
+let historyPage = 1;
+const HISTORY_PAGE_SIZE = 10;
+
+const esc = ZDT.esc;
+const fmtTime = ZDT.fmtTime;
+
+function initCharts() {
+  const probOpts = ZDT.chartOptions();
+  probOpts.scales.y.title = { display: true, text: 'Probability (%) / Z×20', color: '#6B7280', font: { size: 10, family: 'JetBrains Mono, monospace' } };
+  probChart = new Chart(document.getElementById('probChart'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'AI Prob (%)', data: [], borderColor: '#3B82F6', backgroundColor: 'rgba(59,130,246,0.12)', fill: true, tension: 0.28, pointRadius: 2.5, borderWidth: 2 },
+        { label: 'Spread Z (×20)', data: [], borderColor: '#F59E0B', backgroundColor: 'transparent', tension: 0.28, pointRadius: 2, borderWidth: 1.75 }
+      ]
+    },
+    options: probOpts
+  });
+
+  const latOpts = ZDT.chartOptions();
+  latOpts.scales.y.title = { display: true, text: 'Latency (ms)', color: '#6B7280', font: { size: 10, family: 'JetBrains Mono, monospace' } };
+  latChart = new Chart(document.getElementById('latChart'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Inference Latency (ms)', data: [], borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.12)', fill: true, tension: 0.28, pointRadius: 2.5, borderWidth: 2 }
+      ]
+    },
+    options: latOpts
+  });
+}
+
+async function postJson(url, body = {}) {
+  return ZDT.fetchJson(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+}
+
+let monitorRefreshInFlight = false;
+
+async function runDetect() {
+  activeScenario = null;
+  updateScenarioHighlights();
+  document.getElementById('latestTickMeta').textContent = 'running…';
+  try {
+    const data = await postJson(API.detect(), { sequential: true });
+    renderLatestDetection(data);
+    refreshState();
+  } catch (e) {
+    document.getElementById('latestTickMeta').textContent = 'error';
+    ZDT.toast('Detection failed: ' + e.message, 'err');
+  }
+}
+
+async function runScenario(scenario) {
+  activeScenario = scenario;
+  updateScenarioHighlights();
+  document.getElementById('latestTickMeta').textContent = 'running…';
+  try {
+    const data = await postJson(API.detect(), { scenario });
+    renderLatestDetection(data);
+    refreshState();
+    ZDT.toast(`Scenario ${scenario} executed`, 'info');
+  } catch (e) {
+    document.getElementById('latestTickMeta').textContent = 'error';
+    ZDT.toast('Scenario failed: ' + e.message, 'err');
+  }
+}
+
+function updateScenarioHighlights() {
+  document.getElementById('activeScenarioLabel').textContent =
+    activeScenario ? `Scenario: ${activeScenario}` : 'Scenario: NONE';
+  document.querySelectorAll('#scenarioButtons button').forEach(btn => {
+    btn.classList.toggle('btn-active', btn.dataset.scenario === activeScenario);
+  });
+}
+
+async function runCompare() {
+  const badge = document.getElementById('compareSpreadBadge');
+  badge.textContent = 'comparing…';
+  try {
+    const data = await ZDT.fetchJson(API.compare());
+    renderComparison(data);
+    refreshState();
+    ZDT.toast('4-model comparison complete', 'ok');
+  } catch (e) {
+    badge.textContent = 'error';
+    ZDT.toast('Comparison failed: ' + e.message, 'err');
+  }
+}
+
+async function clearBuffer() {
+  const ok = await ZDT.confirm({
+    title: 'Clear Detection Buffer',
+    message: 'This clears the rolling feature buffer, in-memory baselines, and session detection counters. Persisted H2 history and the audit ledger are preserved.',
+    confirmText: 'Clear Buffer',
+    danger: true
+  });
+  if (!ok) return;
+  activeScenario = null;
+  updateScenarioHighlights();
+  document.getElementById('heroTotalDetections').textContent = '0';
+  document.getElementById('heroGaps').textContent = '0';
+  document.getElementById('heroBuffer').textContent = 'Buffer: 0 / 15 ticks';
+  document.getElementById('kpiBufferTrend').textContent = '0/15 buf';
+  try {
+    await postJson(API.clear(), {});
+    refreshState();
+    ZDT.toast('Detection buffer and counters cleared', 'warn');
+  } catch (e) {
+    ZDT.toast('Clear failed: ' + e.message, 'err');
+  }
+}
+
+function toggleAutoDetect() {
+  const btn = document.getElementById('autoDetectBtn');
+  const lbl = document.getElementById('autoDetectStateLabel');
+  if (autoTimer) {
+    clearInterval(autoTimer);
+    autoTimer = null;
+    btn.classList.remove('btn-active');
+    btn.textContent = 'Auto-Detect (1.5s)';
+    lbl.textContent = 'MANUAL';
+  } else {
+    btn.classList.add('btn-active');
+    btn.textContent = 'Stop Auto-Detect';
+    lbl.textContent = 'RUNNING · 1.5s';
+    runDetect();
+    autoTimer = setInterval(runDetect, 1500);
+  }
+}
+
+async function applyRoutingConfig() {
+  const routingMode = document.getElementById('routingModeSelect').value;
+  const pinnedModel = document.getElementById('pinnedModelSelect').value;
+  document.getElementById('pinnedModelSelect').disabled = (routingMode === 'AUTO');
+  document.getElementById('kpiRoutingBadge').textContent = routingMode;
+  document.getElementById('routerTargetLabel').textContent =
+    routingMode === 'AUTO' ? 'Spectral Auto' : `Pinned → ${pinnedModel.toUpperCase()}`;
+  try {
+    await postJson(API.config(), { routingMode, pinnedModel, actor: 'dashboard-operator' });
+    refreshState();
+    ZDT.toast(`Router updated: ${routingMode}` + (routingMode === 'PINNED' ? ` (${pinnedModel.toUpperCase()})` : ''), 'ok');
+  } catch (e) {
+    ZDT.toast('Config update failed: ' + e.message, 'err');
+    refreshState();
+  }
+}
+
+async function applyThreshold() {
+  const val = parseFloat(document.getElementById('thresholdInput').value);
+  if (isNaN(val) || val <= 0 || val >= 1) {
+    ZDT.toast('Threshold must be between 0.0001 and 0.9999', 'warn');
+    return;
+  }
+  document.getElementById('heroThreshold').textContent = `Threshold: ${val}`;
+  try {
+    await postJson(API.config(), { eventThreshold: val, actor: 'dashboard-operator' });
+    refreshState();
+    ZDT.toast(`Threshold updated to ${val}`, 'ok');
+  } catch (e) {
+    ZDT.toast('Threshold update failed: ' + e.message, 'err');
+    refreshState();
+  }
+}
+
+async function doHotSwap(modelType) {
+  ZDT.toast(`Hot-swapping ${modelType.toUpperCase()}…`, 'info');
+  try {
+    const res = await postJson(API.hotswap(), { modelType, actor: 'dashboard-operator' });
+    refreshState();
+    ZDT.toast(res.summary || `Hot-swapped ${modelType.toUpperCase()}`, 'ok');
+  } catch (e) {
+    ZDT.toast('Hot-swap failed: ' + e.message, 'err');
+  }
+}
+
+async function doAssess(modelType) {
+  ZDT.toast(`Assessing ${modelType.toUpperCase()}…`, 'info');
+  try {
+    const res = await postJson(API.assess(modelType) + '?actor=dashboard-operator', {});
+    refreshState();
+    ZDT.toast(`Assessment ${res.versionId}: ${res.overallStatus} (${Number(res.complianceScore || 0).toFixed(1)}%)`, 'info');
+  } catch (e) {
+    ZDT.toast('Assessment failed: ' + e.message, 'err');
+  }
+}
+
+async function ackAlert(id, e) {
+  if (e) e.stopPropagation();
+  const target = cachedChanges.find(c => c.id === id);
+  if (target && !target.acknowledged) {
+    target.acknowledged = true;
+    const nextUnacked = Math.max(0, (parseInt(document.getElementById('heroAlerts').textContent, 10) || 1) - 1);
+    document.getElementById('heroAlerts').textContent = nextUnacked;
+    const alertBadge = document.getElementById('kpiAlertBadge');
+    alertBadge.textContent = nextUnacked > 0 ? `${nextUnacked} OPEN` : 'CLEAR';
+    alertBadge.className = 'kpi-trend ' + (nextUnacked > 0 ? 'warn' : 'up');
+    renderFilteredChanges();
+  }
+  try {
+    await postJson(API.ack(id), {});
+  } catch (e2) {
+    if (target) target.acknowledged = false;
+    renderFilteredChanges();
+    refreshState();
+    ZDT.toast('Acknowledge failed: ' + e2.message, 'err');
+  }
+}
+
+async function ackAll() {
+  const prev = cachedChanges.map(c => ({ id: c.id, acked: c.acknowledged }));
+  cachedChanges.forEach(c => { c.acknowledged = true; });
+  document.getElementById('heroAlerts').textContent = '0';
+  const alertBadge = document.getElementById('kpiAlertBadge');
+  alertBadge.textContent = 'CLEAR';
+  alertBadge.className = 'kpi-trend up';
+  renderFilteredChanges();
+  try {
+    const res = await postJson(API.ackAll(), {});
+    ZDT.toast(`Acknowledged ${res.acknowledged ?? 0} alert(s)`, 'ok');
+  } catch (e) {
+    prev.forEach(p => {
+      const item = cachedChanges.find(c => c.id === p.id);
+      if (item) item.acknowledged = p.acked;
+    });
+    renderFilteredChanges();
+    refreshState();
+    ZDT.toast('Acknowledge all failed: ' + e.message, 'err');
+  }
+}
+
+function renderLatestDetection(d) {
+  if (!d || !d.success) return;
+  const isGap = d.decision === 'GAP';
+  const banner = document.getElementById('decisionBanner');
+  banner.className = 'decision-banner ' + (isGap ? 'gap' : 'nogap');
+  document.getElementById('decisionText').textContent = isGap ? 'LIQUIDITY GAP DETECTED' : 'NO LIQUIDITY GAP';
+  document.getElementById('decisionSub').textContent =
+    `Model: ${(d.model_used || '').toUpperCase()} (${d.version_id || ''}) · Regime: ${d.market_regime || '—'} · Sample #${d.sample_index ?? '—'}`;
+  const confBadge = document.getElementById('confidenceBadge');
+  confBadge.textContent = d.confidence || '—';
+  confBadge.className = 'badge ' + (isGap ? 'CRITICAL' : 'ACTIVE');
+
+  const probPct = Number(d.ai_probability || 0) * 100;
+  document.getElementById('aiProbVal').textContent = probPct.toFixed(2) + '%';
+  const pBar = document.getElementById('aiProbBar');
+  pBar.style.width = Math.min(100, probPct).toFixed(1) + '%';
+  pBar.className = 'progress-fill ' + (isGap ? 'red' : 'green');
+
+  const rb = d.rule_based || {};
+  const sz = Number(rb.spread_z || 0);
+  const dz = Number(rb.depth_z || 0);
+  document.getElementById('spreadZVal').textContent = sz.toFixed(2);
+  document.getElementById('spreadZBar').style.width = Math.min(100, Math.abs(sz) * 20).toFixed(1) + '%';
+  document.getElementById('depthZVal').textContent = dz.toFixed(2);
+  const dBar = document.getElementById('depthZBar');
+  dBar.style.width = Math.min(100, Math.abs(dz) * 20).toFixed(1) + '%';
+  dBar.className = 'progress-fill ' + (dz < -2.5 ? 'red' : 'amber');
+
+  const ruleEl = document.getElementById('ruleTriggerVal');
+  ruleEl.textContent = rb.triggered ? 'YES (SPIKE/COLLAPSE)' : 'NO';
+  ruleEl.className = 'kv-v ' + (rb.triggered ? 'text-red' : 'text-green');
+
+  const ob = d.orderbook || {};
+  document.getElementById('bidAskVal').textContent = `${Number(ob.bid || 0).toFixed(2)} / ${Number(ob.ask || 0).toFixed(2)}`;
+  document.getElementById('spreadDepthVal').textContent = `${Number(ob.spread || 0).toFixed(3)} / ${Number(ob.depth || 0).toFixed(0)}`;
+  document.getElementById('latencyVal').textContent = d.latency_ms != null ? `${d.latency_ms} ms` : '—';
+  document.getElementById('latestTickMeta').textContent = fmtTime(d.timestamp);
+}
+
+function renderComparison(c) {
+  if (!c || !c.comparisons) return;
+  const badge = document.getElementById('compareSpreadBadge');
+  badge.textContent = `spread ${Number(c.probabilitySpread || 0).toFixed(3)} · ${c.disagreement ? 'DIVERGENT' : 'ALIGNED'}`;
+  badge.className = 'badge ' + (c.disagreement ? 'WARN' : 'PASS');
+
+  for (const [k, v] of Object.entries(c.comparisons)) {
+    const probEl = document.getElementById(`cmp-prob-${k}`);
+    const decEl = document.getElementById(`cmp-dec-${k}`);
+    const latEl = document.getElementById(`cmp-lat-${k}`);
+    if (probEl) probEl.textContent = (Number(v.probability || 0) * 100).toFixed(2) + '%';
+    if (decEl) decEl.innerHTML = `<span class="badge ${v.gap ? 'CRITICAL' : 'ACTIVE'}">${esc(v.decision)}</span>`;
+    if (latEl) latEl.textContent = v.latencyMs != null ? `${v.latencyMs} ms` : '—';
+  }
+}
+
+function renderModelCards(models) {
+  const grid = document.getElementById('modelCardsGrid');
+  grid.innerHTML = models.map(m => {
+    const a = m.assessment;
+    const rollPct = (Number(m.rollingProbability || 0) * 100);
+    const drift = m.driftDelta != null ? (m.driftDelta >= 0 ? '+' : '') + (m.driftDelta * 100).toFixed(2) + '%' : '0.00%';
+    const driftWarn = Math.abs(m.driftDelta || 0) >= 0.15;
+    const barCls = rollPct > 80 ? 'red' : (rollPct > 50 ? 'amber' : 'green');
+
+    return `
+      <div class="model-card ${m.isSelected ? 'routed' : ''}">
+        <div>
+          <div class="model-card-head">
+            <div class="model-title">${esc(m.modelType.toUpperCase())}</div>
+            <div class="model-badges">
+              ${m.isSelected ? '<span class="badge ROUTED">ROUTED</span>' : ''}
+              <span class="badge ${esc(m.lifecycleState)}">${esc(m.lifecycleState)}</span>
+            </div>
+          </div>
+          <div class="model-arch">${esc(m.architecture)}</div>
+
+          <div class="kv-row"><span class="kv-k">Version / Inst</span><span class="kv-v">${esc(m.versionId)} · ${esc(m.instanceId)}</span></div>
+          <div class="kv-row"><span class="kv-k">Governance</span><span class="kv-v"><span class="badge ${esc(m.governanceStatus)}">${esc(m.governanceStatus)}</span> <span class="text-muted">${esc(m.sha256Short)}</span></span></div>
+          <div class="kv-row"><span class="kv-k">Inferences / Gaps</span><span class="kv-v">${m.totalInferences} / ${m.gapsDetected}</span></div>
+          <div style="padding:5px 0; border-bottom:1px solid var(--border-subtle);">
+            <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+              <span class="kv-k">Rolling Prob / Drift</span>
+              <span class="kv-v ${driftWarn ? 'text-amber' : ''}">${rollPct.toFixed(1)}% (${drift})</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill ${barCls}" style="width:${Math.min(100, rollPct).toFixed(1)}%"></div></div>
+          </div>
+          <div class="kv-row"><span class="kv-k">Avg Latency</span><span class="kv-v">${m.avgLatencyMs} ms · ${m.activeRequests} leases</span></div>
+          <div class="kv-row">
+            <span class="kv-k">Assessment</span>
+            <span class="kv-v">${a ? `<span class="badge ${esc(a.overallStatus)}">${esc(a.overallStatus)}</span> <span class="badge ${esc(a.riskClass)}">${esc(a.riskClass)}</span>` : '<span class="badge NOT_ASSESSED">NOT ASSESSED</span>'}</span>
+          </div>
+        </div>
+        <div class="model-actions">
+          <button type="button" class="btn-sm btn-primary" onclick="doHotSwap('${esc(m.modelType)}')">Hot-Swap</button>
+          <button type="button" class="btn-sm" onclick="doAssess('${esc(m.modelType)}')">Assess</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function toggleAlertExpand(id) {
+  if (expandedAlertIds.has(id)) expandedAlertIds.delete(id);
+  else expandedAlertIds.add(id);
+  const el = document.getElementById(`alert-row-${id}`);
+  if (el) el.classList.toggle('expanded', expandedAlertIds.has(id));
+}
+
+function renderFilteredChanges() {
+  const cat = document.getElementById('changeFilter').value;
+  const sev = document.getElementById('severityFilter').value;
+  const q = (document.getElementById('alertSearch').value || '').trim().toLowerCase();
+
+  const list = cachedChanges.filter(c => {
+    if (cat !== 'ALL' && c.category !== cat) return false;
+    if (sev !== 'ALL' && c.severity !== sev) return false;
+    if (q) {
+      const hay = `${c.summary || ''} ${c.modelId || ''} ${c.category || ''} ${c.correlationId || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('alertsCountMeta').textContent = `${list.length} / ${cachedChanges.length}`;
+  const feed = document.getElementById('changesFeed');
+  if (!list.length) {
+    feed.innerHTML = '<div class="mono text-muted" style="padding:24px; text-align:center;">No matching alerts or change events</div>';
+    return;
+  }
+
+  feed.innerHTML = list.map(ev => {
+    const exp = expandedAlertIds.has(ev.id) ? ' expanded' : '';
+    const acked = ev.acknowledged ? ' acked' : '';
+    return `
+      <div class="alert-row sev-${esc(ev.severity)}${acked}${exp}" id="alert-row-${ev.id}">
+        <div class="alert-summary-line" onclick="toggleAlertExpand(${ev.id})">
+          <div class="alert-left">
+            <span class="badge ${esc(ev.severity)}">${esc(ev.severity)}</span>
+            <span class="badge badge-neutral">${esc(ev.category)}</span>
+            ${ev.modelId ? `<span class="mono" style="font-size:11px; font-weight:600; color:var(--text-secondary);">${esc(ev.modelId)}</span>` : ''}
+            <span class="alert-desc">${esc(ev.summary)}</span>
+          </div>
+          <div class="alert-right">
+            <span class="mono text-muted" style="font-size:10.5px;">${fmtTime(ev.detectedAt)}</span>
+            ${ev.acknowledged
+              ? '<span class="badge badge-neutral">ACKED</span>'
+              : `<button type="button" class="btn-xs" onclick="ackAlert(${ev.id}, event)">Ack</button>`}
+          </div>
+        </div>
+        <div class="alert-details">
+          <div>Transition: <span style="color:var(--text-primary);">${esc(ev.previousValue || '—')} → ${esc(ev.currentValue || '—')}</span></div>
+          <div>Timestamp: ${esc(ev.detectedAt || '—')} ${ev.correlationId ? '· Correlation ID: ' + esc(ev.correlationId) : ''}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function sortHistory(key) {
+  if (historySortKey === key) historySortAsc = !historySortAsc;
+  else { historySortKey = key; historySortAsc = false; }
+  historyPage = 1;
+  renderHistoryTable();
+}
+
+function changeHistoryPage(delta) {
+  historyPage += delta;
+  renderHistoryTable();
+}
+
+function renderHistoryTable() {
+  const modelF = document.getElementById('histModelFilter').value;
+  const decF = document.getElementById('histDecisionFilter').value;
+
+  let filtered = cachedDetections.filter(d => {
+    if (modelF !== 'ALL' && (d.modelUsed || '').toLowerCase() !== modelF) return false;
+    if (decF !== 'ALL' && d.decision !== decF) return false;
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    let av = a[historySortKey], bv = b[historySortKey];
+    if (typeof av === 'number' && typeof bv === 'number') return historySortAsc ? av - bv : bv - av;
+    return historySortAsc ? String(av || '').localeCompare(String(bv || '')) : String(bv || '').localeCompare(String(av || ''));
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / HISTORY_PAGE_SIZE));
+  if (historyPage > totalPages) historyPage = totalPages;
+  if (historyPage < 1) historyPage = 1;
+
+  const start = (historyPage - 1) * HISTORY_PAGE_SIZE;
+  const rows = filtered.slice(start, start + HISTORY_PAGE_SIZE);
+
+  document.getElementById('historyCountBadge').textContent = `${filtered.length} records`;
+  document.getElementById('historyPageInfo').textContent = `Page ${historyPage} of ${totalPages}`;
+  document.getElementById('histPrevBtn').disabled = historyPage <= 1;
+  document.getElementById('histNextBtn').disabled = historyPage >= totalPages;
+
+  const tbody = document.getElementById('historyBody');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-muted" style="text-align:center; padding:24px;">No matching detections</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map(d => `
+    <tr>
+      <td class="mono text-secondary">${fmtTime(d.detectedAt)}</td>
+      <td class="mono" style="font-weight:600;">${esc((d.modelUsed || '').toUpperCase())}</td>
+      <td class="mono text-secondary">${esc(d.marketRegime)}</td>
+      <td class="mono">${(Number(d.aiProbability || 0) * 100).toFixed(2)}%</td>
+      <td class="mono">${Number(d.spreadZ || 0).toFixed(2)}</td>
+      <td><span class="badge ${d.decision === 'GAP' ? 'CRITICAL' : 'ACTIVE'}">${esc(d.decision)}</span></td>
+      <td class="mono" style="text-align:right;">${Number(d.latencyMs || 0).toFixed(2)}</td>
+    </tr>`).join('');
+}
+
+function updateCharts(detections) {
+  const hasData = detections && detections.length > 0;
+  document.getElementById('probChartEmpty').style.display = hasData ? 'none' : 'flex';
+  document.getElementById('latChartEmpty').style.display = hasData ? 'none' : 'flex';
+
+  const ordered = hasData ? [...detections].reverse() : [];
+  const labels = ordered.map(d => fmtTime(d.detectedAt));
+
+  probChart.data.labels = labels;
+  probChart.data.datasets[0].data = ordered.map(d => +(Number(d.aiProbability || 0) * 100).toFixed(2));
+  probChart.data.datasets[1].data = ordered.map(d => +(Number(d.spreadZ || 0) * 20).toFixed(2));
+  probChart.update('none');
+
+  latChart.data.labels = labels;
+  latChart.data.datasets[0].data = ordered.map(d => Number(d.latencyMs || 0));
+  latChart.update('none');
+}
+
+function renderSwaps(swaps, audit) {
+  const auditBadge = document.getElementById('auditBadge');
+  if (audit) {
+    auditBadge.textContent = audit.ok ? `CHAIN OK · seq ${audit.lastSeq}` : `TAMPERED: ${audit.message}`;
+    auditBadge.className = 'badge ' + (audit.ok ? 'PASS' : 'FAIL');
+  }
+  const tbody = document.getElementById('swapsBody');
+  if (!swaps || !swaps.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-muted" style="text-align:center; padding:24px;">No swaps recorded yet</td></tr>';
+    return;
+  }
+  tbody.innerHTML = swaps.map(s => `
+    <tr>
+      <td class="mono text-secondary">${esc(s.from)}</td>
+      <td class="mono" style="font-weight:600;">${esc(s.to)}</td>
+      <td class="mono text-secondary">${fmtTime(s.at)}</td>
+      <td class="mono text-muted" style="font-size:11px;">${esc(s.correlationId || '—')}</td>
+    </tr>`).join('');
+}
+
+function applyMonitorState(s, fromCache = false) {
+  if (!s) return;
+  if (!fromCache) {
+    ZDT.setConnection('ok', 'live', `regime: ${s.marketRegime || 'NORMAL'}`);
+    ZDT.cacheSet('liquidity_monitor_state', s);
+  }
+
+  const total = s.totalDetections ?? 0;
+  const gaps = s.gapsDetected ?? 0;
+  const gapRate = total > 0 ? ((gaps / total) * 100).toFixed(1) + '%' : '0.0%';
+
+  document.getElementById('heroActiveModel').textContent = (s.activeModel || '—').toUpperCase();
+  document.getElementById('heroRegime').textContent = `Regime: ${s.marketRegime || 'NORMAL'} · ${s.routingMode || 'AUTO'}`;
+  document.getElementById('kpiRoutingBadge').textContent = s.routingMode || 'AUTO';
+
+  document.getElementById('heroTotalDetections').textContent = total;
+  document.getElementById('heroBuffer').textContent = `Buffer: ${s.bufferSize || 0} / 15 ticks`;
+  document.getElementById('kpiBufferTrend').textContent = `${s.bufferSize || 0}/15 buf`;
+
+  document.getElementById('heroGaps').textContent = gaps;
+  document.getElementById('heroThreshold').textContent = `Threshold: ${s.eventThreshold}`;
+  const gapRateEl = document.getElementById('kpiGapRate');
+  gapRateEl.textContent = gapRate;
+  gapRateEl.className = 'kpi-trend ' + (gaps > 0 ? 'bad' : 'up');
+
+  const unacked = s.unacknowledgedAlerts ?? 0;
+  document.getElementById('heroAlerts').textContent = unacked;
+  const alertBadge = document.getElementById('kpiAlertBadge');
+  alertBadge.textContent = unacked > 0 ? `${unacked} OPEN` : 'CLEAR';
+  alertBadge.className = 'kpi-trend ' + (unacked > 0 ? 'warn' : 'up');
+
+  const c = s.zdtCounters || {};
+  document.getElementById('heroSwaps').textContent = c.swap ?? 0;
+  document.getElementById('heroEvicts').textContent = `evicted: ${c.evict ?? 0} · quar: ${c.quarantined ?? 0}`;
+  document.getElementById('kpiSwapBadge').textContent = `${c.quarantined ?? 0} quar`;
+
+  const ac = s.auditChain || {};
+  const heroAudit = document.getElementById('heroAudit');
+  heroAudit.textContent = ac.ok ? 'VERIFIED' : 'ALERT';
+  heroAudit.className = 'kpi-value ' + (ac.ok ? 'text-green' : 'text-red');
+  document.getElementById('heroAuditSeq').textContent = `seq: ${ac.lastSeq ?? 0}`;
+  const auditTrend = document.getElementById('kpiAuditTrend');
+  auditTrend.textContent = ac.ok ? 'HASH OK' : 'TAMPERED';
+  auditTrend.className = 'kpi-trend ' + (ac.ok ? 'up' : 'bad');
+
+  const mode = s.routingMode || 'AUTO';
+  const pinned = s.pinnedModel || 'tcn';
+  document.getElementById('routingModeSelect').value = mode;
+  document.getElementById('pinnedModelSelect').value = pinned;
+  document.getElementById('pinnedModelSelect').disabled = (mode === 'AUTO');
+  document.getElementById('routerTargetLabel').textContent = mode === 'AUTO' ? `Spectral → ${(s.activeModel || '').toUpperCase()}` : `Pinned → ${pinned.toUpperCase()}`;
+  document.getElementById('activeConfigMeta').textContent = `${mode} · active ${(s.activeModel || '—').toUpperCase()} · θ=${s.eventThreshold}`;
+  if (document.activeElement !== document.getElementById('thresholdInput')) {
+    document.getElementById('thresholdInput').value = s.eventThreshold;
+  }
+
+  if (s.spectral) {
+    document.getElementById('specVolVal').textContent = Number(s.spectral.volatility || 0).toFixed(5);
+    document.getElementById('specTrendVal').textContent =
+      `${Number(s.spectral.trendStrength || 0).toFixed(3)} / ${Number(s.spectral.highFreqRatio || 0).toFixed(3)}`;
+  }
+
+  if (s.latestDetection) renderLatestDetection(s.latestDetection);
+  if (s.lastComparison) renderComparison(s.lastComparison);
+  renderModelCards(s.models || []);
+
+  cachedChanges = s.recentChanges || [];
+  renderFilteredChanges();
+
+  cachedDetections = s.recentDetections || [];
+  renderHistoryTable();
+  updateCharts(cachedDetections);
+
+  renderSwaps(s.recentSwaps || [], s.auditChain);
+}
+
+async function refreshState() {
+  if (monitorRefreshInFlight) return;
+  monitorRefreshInFlight = true;
+  try {
+    const s = await ZDT.fetchJson(API.state());
+    applyMonitorState(s, false);
+  } catch (e) {
+    ZDT.setConnection('err', 'offline');
+  } finally {
+    monitorRefreshInFlight = false;
+  }
+}
+
+ZDT.initShell({
+  activePage: 'monitor',
+  title: 'Unified Monitor',
+  breadcrumb: 'Unified Monitor',
+  onRefresh: refreshState
+});
+initCharts();
+
+const cachedMonitor = ZDT.cacheGet('liquidity_monitor_state');
+if (cachedMonitor) applyMonitorState(cachedMonitor, true);
+
+ZDT.connectSse('/api/liquidity/monitor/stream', {
+  events: {
+    state: (s) => applyMonitorState(s, false)
+  },
+  fallbackFn: refreshState,
+  fallbackMs: 2000
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshState(); });
+</script>
+</body>
+</html>

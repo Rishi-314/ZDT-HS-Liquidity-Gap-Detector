@@ -3,739 +3,382 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ZDT-HS · Model Governance & Assessment</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Figtree:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<title>ZDT-HS · Governance &amp; Assessment</title>
+<link rel="stylesheet" href="/css/zdt-design.css">
 <style>
-  /* ============================================================
-     DESIGN TOKENS — warm editorial palette (identical to dashboard)
-     ============================================================ */
-  :root {
-    --color-background: #FFFFEB;
-    --color-foreground: #1A1A1A;
-    --color-accent: #F0D7FF;
-    --color-accent-strong: #D8A8F0;
-    --color-dark-panel: #034F46;
-    --color-border: #E4E4D0;
-    --color-border-strong: #D0D0B8;
-    --color-muted: #64645D;
-    --color-surface: #FFFFFF;
-    --color-surface-warm: #FAFAEB;
-    --color-orange: #F59320;
-    --color-orange-bg: #FFF1DC;
-    --color-teal: #034F46;
-    --color-teal-bg: #E6EFEC;
-    --color-purple: #7B4BA8;
-    --color-purple-bg: #F0D7FF;
-    --color-red: #C8443C;
-    --color-red-bg: #FBEAE8;
-
-    --radius-sm: 8px;
-    --radius-md: 14px;
-    --radius-lg: 20px;
-    --radius-xl: 28px;
-
-    --font-serif: "EB Garamond", Georgia, "Times New Roman", serif;
-    --font-sans: "Figtree", -apple-system, "Segoe UI", system-ui, sans-serif;
-    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
-
-    --shadow-sm: 0 1px 2px rgba(26, 26, 26, 0.04);
-    --shadow-md: 0 6px 20px rgba(26, 26, 26, 0.06);
-    --shadow-lg: 0 12px 40px rgba(26, 26, 26, 0.08);
-    --transition: 180ms cubic-bezier(0.4, 0, 0.2, 1);
-
-    --content-width: 1600px;
-  }
-
-  * { box-sizing: border-box; }
-
-  html, body {
-    margin: 0;
-    padding: 0;
-    background-color: var(--color-background);
-    color: var(--color-foreground);
-    font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 1.55;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
-
-  body {
-    background-image:
-      radial-gradient(ellipse 1000px 800px at 92% -10%, rgba(240, 215, 255, 0.55) 0%, transparent 55%),
-      radial-gradient(ellipse 800px 600px at 4% 8%, rgba(255, 169, 70, 0.07) 0%, transparent 55%);
-    background-attachment: fixed;
-    min-height: 100vh;
-  }
-
-  .container {
-    max-width: var(--content-width);
-    margin: 0 auto;
-    padding: 32px 40px 96px;
-  }
-
-  /* ============================================================
-     HEADER
-     ============================================================ */
-  header {
+  .filter-bar {
     display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
     align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    padding-bottom: 24px;
-    margin-bottom: 36px;
-    border-bottom: 1px solid var(--color-border);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-subtle);
   }
-
-  header .brand { display: flex; align-items: center; gap: 16px; }
-
-  .logo {
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius-md);
-    background: var(--color-dark-panel);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--font-serif);
-    font-weight: 600;
-    font-size: 18px;
-    color: #FFFFEB;
-    letter-spacing: -0.02em;
-    flex-shrink: 0;
-  }
-
-  header h1 {
-    font-family: var(--font-serif);
-    font-size: clamp(22px, 2.4vw, 28px);
-    margin: 0;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-  }
-
-  header .subtitle {
-    font-size: 11.5px;
-    color: var(--color-muted);
-    margin-top: 3px;
-    font-family: var(--font-mono);
-    letter-spacing: 0.01em;
-  }
-
-  .header-status {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-
-  .nav-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--color-surface);
-    color: var(--color-foreground);
-    border: 1.5px solid var(--color-border);
-    border-radius: 12px;
-    padding: 8px 14px;
-    font-family: var(--font-sans);
-    font-size: 12.5px;
-    font-weight: 600;
-    text-decoration: none;
-    transition: all var(--transition);
-  }
-  .nav-btn:hover {
-    border-color: var(--color-foreground);
-    transform: translateY(-1px);
-  }
-
-  /* ============================================================
-     SECTIONS & HEADINGS
-     ============================================================ */
-  section { margin-bottom: 36px; }
-
-  section h2 {
-    font-family: var(--font-serif);
-    font-size: clamp(20px, 2.4vw, 28px);
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    color: var(--color-foreground);
-    margin: 0 0 20px 0;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    line-height: 1.2;
-  }
-  section h2::after {
-    content: '';
+  .filter-bar input[type="text"] {
     flex: 1;
-    height: 1px;
-    background: var(--color-border);
-    opacity: 0.9;
+    min-width: 180px;
   }
 
-  /* ============================================================
-     PANELS
-     ============================================================ */
-  .panel {
-    background: var(--color-surface);
-    border: 1.5px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    padding: 24px;
-    margin-bottom: 24px;
-    box-shadow: var(--shadow-sm);
-  }
-
-  .panel-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 16px;
-    gap: 12px;
-  }
-
-  .panel-title {
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--color-muted);
-  }
-
-  .panel-badge {
-    font-size: 10px;
-    font-family: var(--font-mono);
-    color: var(--color-muted);
-    background: var(--color-surface-warm);
-    border: 1px solid var(--color-border);
-    padding: 3px 9px;
-    border-radius: 999px;
-    white-space: nowrap;
-  }
-
-  /* ============================================================
-     BUTTONS & CONTROLS
-     ============================================================ */
-  button {
-    background: var(--color-surface);
-    color: var(--color-foreground);
-    border: 1.5px solid var(--color-border);
-    border-radius: 12px;
-    padding: 8px 16px;
-    font-family: var(--font-sans);
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all var(--transition);
-  }
-  button:hover:not(:disabled) {
-    border-color: var(--color-foreground);
-    transform: translateY(-1px);
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  button.primary {
-    background: var(--color-dark-panel);
-    color: #FFFFEB;
-    border-color: var(--color-dark-panel);
-  }
-  button.primary:hover:not(:disabled) {
-    background: #046358;
-    border-color: #046358;
-  }
-  button.secondary {
-    background: var(--color-surface-warm);
-  }
-
-  /* ============================================================
-     TABLES
-     ============================================================ */
-  table { width: 100%; border-collapse: collapse; }
-  th, td {
-    text-align: left;
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--color-border);
-    font-size: 13px;
-  }
-  tr:last-child td { border-bottom: none; }
-  th {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--color-muted);
-    font-weight: 700;
-    padding-top: 4px;
-    padding-bottom: 12px;
-  }
-  td.mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-  td.dim { color: var(--color-muted); }
-
-  tbody tr.clickable:hover {
-    background: var(--color-surface-warm);
-    cursor: pointer;
-  }
-
-  /* ============================================================
-     BADGES
-     ============================================================ */
-  .badge {
-    display: inline-block;
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-
-  /* Status Badges */
-  .badge-PASS { background: var(--color-teal-bg); color: var(--color-teal); }
-  .badge-WARNING { background: var(--color-orange-bg); color: #B26A00; }
-  .badge-FAIL { background: var(--color-red-bg); color: var(--color-red); }
-  .badge-NOT_ASSESSED { background: #EFEFE0; color: var(--color-muted); }
-
-  /* Risk Badges */
-  .badge-risk-LOW { background: var(--color-teal-bg); color: var(--color-teal); }
-  .badge-risk-MEDIUM { background: var(--color-orange-bg); color: #B26A00; }
-  .badge-risk-HIGH { background: var(--color-red-bg); color: var(--color-red); }
-  .badge-risk-CRITICAL { background: #521814; color: #FFEAE8; }
-
-  /* Provenance Badges */
-  .badge-prov-COMPUTED { background: var(--color-teal-bg); color: var(--color-teal); }
-  .badge-prov-SUBMITTED { background: var(--color-purple-bg); color: var(--color-purple); }
-  .badge-prov-ATTESTED { background: var(--color-orange-bg); color: #B26A00; }
-  .badge-prov-NOT_ASSESSED { background: #EFEFE0; color: var(--color-muted); }
-
-  /* ============================================================
-     DUAL SCORE BANNER
-     ============================================================ */
   .dual-score {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 20px;
-    margin-bottom: 24px;
+    gap: 14px;
+    margin-bottom: 16px;
   }
   .score-block {
-    background: var(--color-surface);
-    border: 1.5px solid var(--color-border);
+    background: var(--bg-surface-2);
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-lg);
-    padding: 24px 28px;
-    position: relative;
-    overflow: hidden;
-    transition: transform var(--transition), box-shadow var(--transition);
+    padding: 16px 18px;
   }
-  .score-block.score-primary {
-    background: linear-gradient(135deg, #FFFFFF 0%, #F5FAF8 100%);
-    border-color: var(--color-teal);
+  .score-block.primary {
+    border-color: var(--green-border);
+    background: linear-gradient(180deg, rgba(16, 185, 129, 0.06) 0%, var(--bg-surface-2) 100%);
   }
-  .score-block.score-secondary {
-    background: linear-gradient(135deg, #FFFFFF 0%, #FCF8FF 100%);
-    border-color: var(--color-accent-strong);
+  .score-block.secondary {
+    border-color: var(--accent-border);
+    background: linear-gradient(180deg, rgba(59, 130, 246, 0.06) 0%, var(--bg-surface-2) 100%);
   }
   .score-label {
     font-size: 11px;
-    color: var(--color-muted);
+    font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
-    font-weight: 700;
-    margin-bottom: 8px;
+    letter-spacing: 0.07em;
+    color: var(--text-muted);
   }
   .score-value {
-    font-family: var(--font-serif);
-    font-size: clamp(36px, 4vw, 48px);
-    font-weight: 600;
-    line-height: 1.1;
-    color: var(--color-foreground);
-    letter-spacing: -0.02em;
+    font-family: var(--font-mono);
+    font-size: 28px;
+    font-weight: 700;
+    margin: 4px 0 6px;
+    color: var(--text-primary);
   }
   .score-hint {
-    font-size: 11.5px;
-    color: var(--color-muted);
-    margin-top: 8px;
     font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 6px;
   }
 
-  /* ============================================================
-     DETAIL META & CONTROLS
-     ============================================================ */
-  .detail-meta-row {
+  .meta-strip {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
-    flex-wrap: wrap;
     gap: 16px;
-    margin-bottom: 20px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--color-border);
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border-subtle);
   }
-  .detail-meta-items {
+  .meta-items {
     display: flex;
-    align-items: center;
-    gap: 24px;
     flex-wrap: wrap;
-    font-size: 13px;
+    gap: 24px;
   }
-  .detail-meta-item .lbl {
+  .meta-item .lbl {
     font-size: 10px;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--color-muted);
-    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--text-muted);
     margin-bottom: 2px;
   }
-  .detail-meta-item .val {
+  .meta-item .val {
+    font-size: 13px;
     font-weight: 600;
+    color: var(--text-primary);
   }
 
   .status-actions-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 24px;
     flex-wrap: wrap;
+    gap: 12px;
   }
   .status-group {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
+    flex-wrap: wrap;
   }
 
-  /* Recommendation in metric table */
-  .metric-recommendation {
-    padding: 8px 14px 12px 28px;
-    background: var(--color-surface-warm);
-    border-bottom: 1px solid var(--color-border);
-    font-family: var(--font-serif);
-    font-style: italic;
-    font-size: 13.5px;
-    color: var(--color-muted);
-    line-height: 1.4;
-  }
-  .metric-recommendation strong {
-    font-style: normal;
-    font-family: var(--font-sans);
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--color-orange);
-    margin-right: 6px;
-  }
-
-  /* ============================================================
-     FORM INPUTS
-     ============================================================ */
   .form-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 20px;
-    margin-bottom: 24px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+    margin-bottom: 18px;
   }
   .form-group {
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
-  label {
+  .form-group label {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--color-foreground);
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
   }
-  label .sub-label {
-    font-size: 10.5px;
-    font-weight: normal;
+  .form-group .sub-label {
+    font-weight: 400;
     text-transform: none;
-    color: var(--color-muted);
-    margin-left: 4px;
-  }
-  input[type="text"],
-  input[type="number"],
-  select {
-    width: 100%;
-    padding: 10px 14px;
-    background: var(--color-surface);
-    border: 1.5px solid var(--color-border);
-    border-radius: 10px;
-    font-family: var(--font-sans);
-    font-size: 13px;
-    color: var(--color-foreground);
-    outline: none;
-    transition: border-color var(--transition);
-  }
-  input[type="text"]:focus,
-  input[type="number"]:focus,
-  select:focus {
-    border-color: var(--color-dark-panel);
+    color: var(--text-muted);
   }
 
-  .form-actions {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  /* Pending Evidence Row */
   .evidence-row {
     display: grid;
-    grid-template-columns: 240px 140px 1fr 140px auto;
-    gap: 12px;
+    grid-template-columns: 1.3fr 140px 1.4fr 140px auto;
+    gap: 10px;
     align-items: center;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--color-border);
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-subtle);
   }
-  .evidence-row:last-child {
-    border-bottom: none;
+  .evidence-row:last-child { border-bottom: none; }
+
+  .metric-recommendation {
+    padding: 8px 14px 10px 24px;
+    background: rgba(245, 158, 11, 0.05);
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .metric-recommendation strong {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-right: 6px;
   }
 
-  /* ============================================================
-     FOOTER
-     ============================================================ */
   .assessment-footer {
-    margin-top: 64px;
-    padding-top: 24px;
-    border-top: 1px solid var(--color-border);
-    font-size: 11.5px;
-    color: var(--color-muted);
-    line-height: 1.6;
+    margin-top: 28px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-subtle);
     font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.6;
   }
-  .assessment-footer p {
-    margin: 4px 0;
+  .assessment-footer p { margin: 2px 0; }
+
+  @media (max-width: 900px) {
+    .dual-score { grid-template-columns: 1fr; }
+    .evidence-row { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
-<div class="container">
+<div class="app-shell">
+  <aside class="sidebar" id="appSidebar"></aside>
+  <div class="main-wrapper">
+    <header class="topbar" id="appTopbar"></header>
 
-  <!-- HEADER -->
-  <header>
-    <div class="brand">
-      <div class="logo">ZDT</div>
-      <div>
-        <h1>Model Governance Assessment</h1>
-        <div class="subtitle">ZDT-HS · Framework Profile & Deployment Gate · Spring Boot 4.0.8</div>
-      </div>
-    </div>
-    <div class="header-status">
-      <a href="/dashboard.html" class="nav-btn">← Back to Operations Dashboard</a>
-    </div>
-  </header>
-
-  <!-- ============================================================
-       VIEW 1 — ASSESSMENT LIST
-       ============================================================ -->
-  <div id="viewList">
-    <section>
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 20px;">
-        <h2 style="margin:0; flex:1;">Assessments</h2>
-        <button class="primary" onclick="showNewForm()" style="margin-left: 20px;">+ New Assessment</button>
-      </div>
-
-      <div class="panel" style="padding: 0; overflow: hidden;">
-        <table>
-          <thead>
-            <tr>
-              <th>Version</th>
-              <th>Category</th>
-              <th>Score &amp; Completeness</th>
-              <th>Risk</th>
-              <th>Status</th>
-              <th>Started</th>
-              <th style="text-align:right;">Actions</th>
-            </tr>
-          </thead>
-          <tbody id="assessmentsTableBody">
-            <tr><td colspan="7" style="text-align:center; color:var(--color-muted); padding:32px;">Loading assessments…</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-  </div>
-
-  <!-- ============================================================
-       VIEW 2 — NEW ASSESSMENT FORM
-       ============================================================ -->
-  <div id="viewNew" style="display:none;">
-    <section>
-      <h2>Start New Assessment</h2>
-      <div class="panel">
-        <form id="newAssessmentForm" onsubmit="submitNewAssessment(event)">
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="newVersionId">Version ID *</label>
-              <input type="text" id="newVersionId" placeholder="e.g. v1, v2, v3" required />
-            </div>
-            <div class="form-group">
-              <label for="newCategory">Model Category *</label>
-              <select id="newCategory" required>
-                <option value="TRADITIONAL_ML" selected>TRADITIONAL_ML</option>
-                <option value="DEEP_LEARNING">DEEP_LEARNING</option>
-                <option value="LLM">LLM</option>
-                <option value="GENERATIVE_AI">GENERATIVE_AI</option>
-                <option value="OTHER">OTHER</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="newUseCaseOverlay">Use Case Overlay <span class="sub-label">(optional)</span></label>
-              <input type="text" id="newUseCaseOverlay" placeholder="e.g., credit-scoring" />
-            </div>
-            <div class="form-group">
-              <label for="newActor">Actor <span class="sub-label">(self-asserted, no authentication enforced)</span></label>
-              <input type="text" id="newActor" placeholder="e.g., automated-ci, reviewer-alice" value="web-console" />
-            </div>
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="primary">Create Assessment</button>
-            <button type="button" class="secondary" onclick="showList()">Cancel</button>
-          </div>
-        </form>
-      </div>
-    </section>
-  </div>
-
-  <!-- ============================================================
-       VIEW 3 — DETAIL VIEW
-       ============================================================ -->
-  <div id="viewDetail" style="display:none;">
-    <section>
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 20px;">
-        <h2 style="margin:0; flex:1;" id="detailTitle">Assessment Detail</h2>
-        <button class="secondary" onclick="showList()" style="margin-left: 20px;">← Back to List</button>
-      </div>
-
-      <!-- Detail Meta -->
-      <div class="panel" style="padding: 20px 24px; margin-bottom: 24px;">
-        <div class="detail-meta-row">
-          <div class="detail-meta-items">
-            <div class="detail-meta-item">
-              <div class="lbl">Version</div>
-              <div class="val" id="metaVersion">—</div>
-            </div>
-            <div class="detail-meta-item">
-              <div class="lbl">Category</div>
-              <div class="val" id="metaCategory">—</div>
-            </div>
-            <div class="detail-meta-item">
-              <div class="lbl">Framework Version</div>
-              <div class="val" id="metaFrameworkVersion">—</div>
-            </div>
-            <div class="detail-meta-item">
-              <div class="lbl">Started At</div>
-              <div class="val mono" id="metaStartedAt">—</div>
-            </div>
-          </div>
-          <div class="detail-meta-item" style="text-align:right;">
-            <div class="lbl">Assessment ID</div>
-            <div class="val mono" style="font-size:11px; color:var(--color-muted);" id="metaAssessmentId">—</div>
-          </div>
-        </div>
-
-        <!-- DUAL SCORE BANNER (PROMINENT, SIDE BY SIDE) -->
-        <div class="dual-score">
-          <div class="score-block score-primary">
-            <div class="score-label">Compliance Score</div>
-            <div class="score-value" id="scoreValue">—</div>
-            <div class="score-hint">weighted check results</div>
-          </div>
-          <div class="score-block score-secondary">
-            <div class="score-label">Completeness</div>
-            <div class="score-value" id="completenessValue">—</div>
-            <div class="score-hint">% of required checks with evidence</div>
-          </div>
-        </div>
-
-        <!-- Status & Actions -->
-        <div class="status-actions-bar">
-          <div class="status-group">
-            <span class="lbl" style="font-size:10px; text-transform:uppercase; color:var(--color-muted); font-weight:700;">Overall Status:</span>
-            <span id="detailStatusBadge" class="badge badge-NOT_ASSESSED">—</span>
-            <span class="lbl" style="font-size:10px; text-transform:uppercase; color:var(--color-muted); font-weight:700; margin-left:12px;">Risk Class:</span>
-            <span id="detailRiskBadge" class="badge badge-risk-LOW">—</span>
-          </div>
+    <main class="page-content">
+      <!-- VIEW 1: ASSESSMENT LIST -->
+      <div id="viewList">
+        <div class="page-header">
           <div>
-            <button class="primary" id="reEvaluateBtn" onclick="reEvaluateCurrent()">↻ Re-evaluate</button>
+            <h1 class="page-title">Governance &amp; Compliance Assessments</h1>
+            <p class="page-desc">Framework profile evaluations, deployment-gate checks, evidence provenance, and independent score vs. completeness tracking.</p>
+          </div>
+          <button type="button" class="btn-primary" onclick="showNewForm()">+ New Assessment</button>
+        </div>
+
+        <!-- Summary Metrics -->
+        <section class="section">
+          <div class="kpi-grid-4">
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Total Assessments</span></div>
+              <div class="kpi-value" id="sumTotal"><span class="skeleton skeleton-kpi"></span></div>
+              <div class="kpi-sub">Recorded evaluations</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Passed Gate</span><span class="kpi-trend up" id="sumPassRate">0%</span></div>
+              <div class="kpi-value text-green" id="sumPass"><span class="skeleton skeleton-kpi"></span></div>
+              <div class="kpi-sub">Status: PASS</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Attention / Blocked</span></div>
+              <div class="kpi-value text-amber" id="sumIssues"><span class="skeleton skeleton-kpi"></span></div>
+              <div class="kpi-sub" id="sumIssuesSub">0 warn · 0 fail</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Avg Completeness</span></div>
+              <div class="kpi-value text-accent" id="sumAvgComp"><span class="skeleton skeleton-kpi"></span></div>
+              <div class="kpi-sub">Required evidence coverage</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="panel panel-flush">
+          <div class="filter-bar">
+            <input type="text" id="assessSearch" placeholder="Search version ID, category, or assessment ID…" oninput="renderAssessmentsTable()">
+            <select id="assessStatusFilter" onchange="renderAssessmentsTable()" aria-label="Filter by status">
+              <option value="ALL">All Statuses</option>
+              <option value="PASS">PASS</option>
+              <option value="WARNING">WARNING</option>
+              <option value="FAIL">FAIL</option>
+              <option value="NOT_ASSESSED">NOT_ASSESSED</option>
+            </select>
+            <select id="assessRiskFilter" onchange="renderAssessmentsTable()" aria-label="Filter by risk">
+              <option value="ALL">All Risk Classes</option>
+              <option value="LOW">LOW</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="HIGH">HIGH</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Version</th>
+                  <th>Category</th>
+                  <th>Score</th>
+                  <th>Completeness</th>
+                  <th>Risk</th>
+                  <th>Status</th>
+                  <th>Started</th>
+                  <th style="text-align:right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="assessmentsTableBody">
+                <tr><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td><td><span class="skeleton skeleton-line"></span></td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
 
-      <!-- Pending Evidence Submission Panel (Conditional) -->
-      <div id="pendingEvidencePanel" class="panel" style="display:none; border-color:var(--color-purple);">
-        <div class="panel-head">
-          <div class="panel-title" style="color:var(--color-purple);">Submit Pending Evidence</div>
-          <div class="panel-badge" id="pendingEvidenceCount">0 pending</div>
+      <!-- VIEW 2: NEW ASSESSMENT FORM -->
+      <div id="viewNew" style="display:none;">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Start New Governance Assessment</h1>
+            <p class="page-desc">Create an assessment against an active framework profile for a model version.</p>
+          </div>
+          <button type="button" onclick="showList()">← Back to List</button>
         </div>
-        <div style="font-size:12px; color:var(--color-muted); margin-bottom:16px;">
-          The following required metrics have not yet been submitted. Provide evidence to increase completeness and complete assessment evaluation.
+
+        <div class="panel">
+          <form id="newAssessmentForm" onsubmit="submitNewAssessment(event)">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="newVersionId">Version ID *</label>
+                <input type="text" id="newVersionId" placeholder="e.g. v1, v2, liquidity-tcn" required>
+              </div>
+              <div class="form-group">
+                <label for="newCategory">Model Category *</label>
+                <select id="newCategory" required>
+                  <option value="TRADITIONAL_ML" selected>TRADITIONAL_ML</option>
+                  <option value="DEEP_LEARNING">DEEP_LEARNING</option>
+                  <option value="LLM">LLM</option>
+                  <option value="GENERATIVE_AI">GENERATIVE_AI</option>
+                  <option value="OTHER">OTHER</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="newUseCaseOverlay">Use Case Overlay <span class="sub-label">(optional)</span></label>
+                <input type="text" id="newUseCaseOverlay" placeholder="e.g. liquidity-gap-detection">
+              </div>
+              <div class="form-group">
+                <label for="newActor">Actor <span class="sub-label">(self-asserted)</span></label>
+                <input type="text" id="newActor" placeholder="e.g. automated-ci, reviewer-alice" value="web-console">
+              </div>
+            </div>
+            <div style="display:flex; gap:10px;">
+              <button type="submit" class="btn-primary">Create Assessment</button>
+              <button type="button" onclick="showList()">Cancel</button>
+            </div>
+          </form>
         </div>
-        <div id="pendingEvidenceList"></div>
       </div>
 
-      <!-- Checkpoint Cards Container -->
-      <div id="checkpointsContainer"></div>
-    </section>
+      <!-- VIEW 3: DETAIL VIEW -->
+      <div id="viewDetail" style="display:none;">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title" id="detailTitle">Assessment Detail</h1>
+            <p class="page-desc">Checkpoint evaluation breakdown, compliance score, completeness coverage, and evidence submission.</p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn-primary" id="reEvaluateBtn" onclick="reEvaluateCurrent()">↻ Re-evaluate</button>
+            <button type="button" onclick="showList()">← Back to List</button>
+          </div>
+        </div>
+
+        <div class="panel section">
+          <div class="meta-strip">
+            <div class="meta-items">
+              <div class="meta-item"><div class="lbl">Version</div><div class="val mono" id="metaVersion">—</div></div>
+              <div class="meta-item"><div class="lbl">Category</div><div class="val" id="metaCategory">—</div></div>
+              <div class="meta-item"><div class="lbl">Framework</div><div class="val mono" id="metaFrameworkVersion">—</div></div>
+              <div class="meta-item"><div class="lbl">Started At</div><div class="val mono" id="metaStartedAt">—</div></div>
+            </div>
+            <div class="meta-item" style="text-align:right;">
+              <div class="lbl">Assessment ID</div>
+              <div class="val mono text-muted" style="font-size:11px;" id="metaAssessmentId">—</div>
+            </div>
+          </div>
+
+          <!-- DUAL INDEPENDENT SCORE & COMPLETENESS -->
+          <div class="dual-score">
+            <div class="score-block primary">
+              <div class="score-label">Compliance Score</div>
+              <div class="score-value" id="scoreValue">—</div>
+              <div class="progress-track"><div id="scoreBar" class="progress-fill green" style="width:0%"></div></div>
+              <div class="score-hint">Weighted check results (independent of completeness)</div>
+            </div>
+            <div class="score-block secondary">
+              <div class="score-label">Completeness</div>
+              <div class="score-value" id="completenessValue">—</div>
+              <div class="progress-track"><div id="completenessBar" class="progress-fill" style="width:0%"></div></div>
+              <div class="score-hint">% of required checks with submitted/computed evidence</div>
+            </div>
+          </div>
+
+          <div class="status-actions-bar">
+            <div class="status-group">
+              <span class="text-muted" style="font-size:11px; text-transform:uppercase; font-weight:600;">Overall Status:</span>
+              <span id="detailStatusBadge" class="badge NOT_ASSESSED">—</span>
+              <span class="text-muted" style="font-size:11px; text-transform:uppercase; font-weight:600; margin-left:8px;">Risk Class:</span>
+              <span id="detailRiskBadge" class="badge LOW">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pending Evidence Panel -->
+        <div id="pendingEvidencePanel" class="panel section" style="display:none; border-color:var(--purple-border);">
+          <div class="panel-head">
+            <div class="panel-title text-purple">Submit Pending Evidence</div>
+            <span class="panel-meta" id="pendingEvidenceCount">0 pending</span>
+          </div>
+          <p class="page-desc" style="margin-bottom:12px;">
+            The following required metrics do not yet have recorded evidence. Submit values to increase completeness and update evaluation results.
+          </p>
+          <div id="pendingEvidenceList"></div>
+        </div>
+
+        <!-- Checkpoints Container -->
+        <div id="checkpointsContainer"></div>
+      </div>
+
+      <footer class="assessment-footer">
+        <p id="actorDisclaimer">Actor identity is self-asserted; no authentication is enforced.</p>
+        <p id="riskDisclaimer">Risk classification is an internal rating from configured rules, not regulatory compliance.</p>
+        <p>Compliance scores are shown alongside completeness as independent metrics. Never interpret one without the other.</p>
+      </footer>
+    </main>
   </div>
-
-  <!-- MANDATORY FOOTER (Populated from report DTO) -->
-  <footer class="assessment-footer">
-    <p id="actorDisclaimer">Actor identity is self-asserted; no authentication is enforced.</p>
-    <p id="riskDisclaimer">Risk classification is an internal rating from configured rules, not regulatory compliance.</p>
-    <p>Compliance scores are shown with completeness. Never interpret one without the other.</p>
-  </footer>
-
 </div>
 
+<script src="/js/zdt-ui.js"></script>
 <script>
-/* ============================================================
-   STATE & NAVIGATION
-   ============================================================ */
+const esc = ZDT.esc;
 let currentView = 'list';
 let currentAssessmentId = null;
 let currentReport = null;
-
-function esc(s) {
-  if (s == null) return '';
-  return String(s).replace(/[&<>"']/g, c => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[c]));
-}
-
-async function fetchJson(url, options = {}) {
-  try {
-    const res = await fetch(url, options);
-    const correlationId = res.headers.get('X-Request-Id') || res.headers.get('x-correlation-id') || null;
-    
-    if (!res.ok) {
-      let errMsg = `HTTP ${res.status} ${res.statusText}`;
-      try {
-        const errJson = await res.json();
-        if (errJson.message) errMsg = errJson.message;
-        else if (errJson.error) errMsg = errJson.error;
-      } catch (e) {
-        // text body fallback
-      }
-      const fullMsg = correlationId ? `${errMsg} (Correlation ID: ${correlationId})` : errMsg;
-      throw new Error(fullMsg);
-    }
-    
-    return await res.json();
-  } catch (err) {
-    console.error("Fetch error on", url, err);
-    throw err;
-  }
-}
+let cachedAssessments = [];
 
 function showList() {
   currentView = 'list';
@@ -764,56 +407,83 @@ function showDetail(id) {
   loadReport(id);
 }
 
-/* ============================================================
-   VIEW 1: LOAD ASSESSMENTS TABLE
-   ============================================================ */
 async function loadAssessments() {
   const tbody = document.getElementById('assessmentsTableBody');
-  tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--color-muted); padding:32px;">Loading assessments…</td></tr>';
-  
   try {
-    const list = await fetchJson('/governance/assessments');
-    if (!list || list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--color-muted); padding:32px;">No assessments recorded yet. Click "New Assessment" to start one.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = list.map(a => {
-      const scoreStr = a.complianceScore != null ? a.complianceScore.toFixed(1) + '%' : '—';
-      const compStr = a.completenessPct != null ? a.completenessPct.toFixed(1) + '%' : '—';
-      
-      const riskClass = a.riskClass || 'UNKNOWN';
-      const overallStatus = a.overallStatus || 'NOT_ASSESSED';
-      
-      const startedStr = a.startedAt ? new Date(a.startedAt).toLocaleString() : '—';
-
-      return `
-        <tr class="clickable" onclick="showDetail('${esc(a.id)}')">
-          <td class="mono"><strong>${esc(a.versionId)}</strong></td>
-          <td><span class="panel-badge">${esc(a.category)}</span></td>
-          <td>
-            <strong>${scoreStr}</strong>
-            <span style="color:var(--color-muted); font-size:12px;"> / ${compStr} complete</span>
-          </td>
-          <td><span class="badge badge-risk-${esc(riskClass)}">${esc(riskClass)}</span></td>
-          <td><span class="badge badge-${esc(overallStatus)}">${esc(overallStatus)}</span></td>
-          <td class="mono dim" style="font-size:12px;">${startedStr}</td>
-          <td style="text-align:right;">
-            <button class="secondary" onclick="event.stopPropagation(); showDetail('${esc(a.id)}')">View</button>
-          </td>
-        </tr>
-      `;
-    }).join('');
-
+    await ZDT.fetchCached('assessments_list', '/governance/assessments', (list, fromCache) => {
+      cachedAssessments = list || [];
+      if (!fromCache) ZDT.setConnection('ok', 'live', `${cachedAssessments.length} assessments`);
+      updateSummaryCards(cachedAssessments);
+      renderAssessmentsTable();
+    });
   } catch (err) {
-    alert("Failed to load assessments: " + err.message);
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--color-red); padding:24px;">Failed to load: ${esc(err.message)}</td></tr>`;
+    ZDT.setConnection('err', 'error');
+    if (!cachedAssessments.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-red" style="text-align:center; padding:24px;">Failed to load: ${esc(err.message)}</td></tr>`;
+    }
   }
 }
 
-/* ============================================================
-   VIEW 2: SUBMIT NEW ASSESSMENT
-   ============================================================ */
+function updateSummaryCards(list) {
+  const total = list.length;
+  const passed = list.filter(a => a.overallStatus === 'PASS').length;
+  const warns = list.filter(a => a.overallStatus === 'WARNING').length;
+  const fails = list.filter(a => a.overallStatus === 'FAIL').length;
+  const comps = list.filter(a => a.completenessPct != null).map(a => a.completenessPct);
+  const avgComp = comps.length ? (comps.reduce((s, v) => s + v, 0) / comps.length).toFixed(1) + '%' : '—';
+
+  document.getElementById('sumTotal').textContent = total;
+  document.getElementById('sumPass').textContent = passed;
+  document.getElementById('sumPassRate').textContent = total ? Math.round((passed / total) * 100) + '%' : '0%';
+  document.getElementById('sumIssues').textContent = warns + fails;
+  document.getElementById('sumIssuesSub').textContent = `${warns} warn · ${fails} fail`;
+  document.getElementById('sumAvgComp').textContent = avgComp;
+}
+
+function renderAssessmentsTable() {
+  const q = (document.getElementById('assessSearch').value || '').trim().toLowerCase();
+  const stF = document.getElementById('assessStatusFilter').value;
+  const rkF = document.getElementById('assessRiskFilter').value;
+
+  const filtered = cachedAssessments.filter(a => {
+    if (stF !== 'ALL' && (a.overallStatus || 'NOT_ASSESSED') !== stF) return false;
+    if (rkF !== 'ALL' && (a.riskClass || 'UNKNOWN') !== rkF) return false;
+    if (q) {
+      const hay = `${a.versionId || ''} ${a.category || ''} ${a.id || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const tbody = document.getElementById('assessmentsTableBody');
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="text-muted" style="text-align:center; padding:32px;">No matching assessments found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(a => {
+    const scoreStr = a.complianceScore != null ? a.complianceScore.toFixed(1) + '%' : '—';
+    const compStr = a.completenessPct != null ? a.completenessPct.toFixed(1) + '%' : '—';
+    const riskClass = a.riskClass || 'UNKNOWN';
+    const overallStatus = a.overallStatus || 'NOT_ASSESSED';
+    const startedStr = ZDT.fmtDateTime(a.startedAt);
+
+    return `
+      <tr class="clickable" onclick="showDetail('${esc(a.id)}')">
+        <td class="mono" style="font-weight:600;">${esc(a.versionId)}</td>
+        <td><span class="panel-meta">${esc(a.category)}</span></td>
+        <td class="mono" style="font-weight:600;">${scoreStr}</td>
+        <td class="mono text-secondary">${compStr}</td>
+        <td><span class="badge ${esc(riskClass)}">${esc(riskClass)}</span></td>
+        <td><span class="badge ${esc(overallStatus)}">${esc(overallStatus)}</span></td>
+        <td class="mono text-muted" style="font-size:11.5px;">${esc(startedStr)}</td>
+        <td style="text-align:right;">
+          <button type="button" class="btn-sm" onclick="event.stopPropagation(); showDetail('${esc(a.id)}')">View</button>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
 async function submitNewAssessment(e) {
   e.preventDefault();
   const versionId = document.getElementById('newVersionId').value.trim();
@@ -822,72 +492,63 @@ async function submitNewAssessment(e) {
   const actor = document.getElementById('newActor').value.trim() || 'system';
 
   try {
-    const resp = await fetchJson('/governance/assessments', {
+    const resp = await ZDT.fetchJson('/governance/assessments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ versionId, category, useCaseOverlay, actor })
     });
-
+    ZDT.toast(`Assessment created for ${versionId}`, 'ok');
     const newId = resp.assessmentId || resp.id;
-    if (newId) {
-      showDetail(newId);
-    } else {
-      showList();
-    }
+    if (newId) showDetail(newId);
+    else showList();
   } catch (err) {
-    alert("Error starting assessment: " + err.message);
+    ZDT.toast('Error starting assessment: ' + err.message, 'err');
   }
 }
 
-/* ============================================================
-   VIEW 3: LOAD REPORT & DETAIL VIEW
-   ============================================================ */
+function applyReport(report, fromCache) {
+  if (!report) return;
+  currentReport = report;
+  if (!fromCache) ZDT.setConnection('ok', 'live', `version: ${report.versionId}`);
+
+  if (report.actorDisclaimer) document.getElementById('actorDisclaimer').textContent = report.actorDisclaimer;
+  if (report.riskDisclaimer) document.getElementById('riskDisclaimer').textContent = report.riskDisclaimer;
+
+  document.getElementById('detailTitle').textContent = `Assessment · ${report.versionId}`;
+  document.getElementById('metaVersion').textContent = report.versionId || '—';
+  document.getElementById('metaCategory').textContent = report.category || '—';
+  document.getElementById('metaFrameworkVersion').textContent = `v${report.frameworkVersion}`;
+  document.getElementById('metaStartedAt').textContent = ZDT.fmtDateTime(report.startedAt);
+  document.getElementById('metaAssessmentId').textContent = report.id;
+
+  const scoreNum = report.complianceScore;
+  const compNum = report.completenessPct;
+  document.getElementById('scoreValue').textContent = scoreNum != null ? scoreNum.toFixed(1) + '%' : '—';
+  document.getElementById('completenessValue').textContent = compNum != null ? compNum.toFixed(1) + '%' : '—';
+  document.getElementById('scoreBar').style.width = (scoreNum != null ? Math.min(100, scoreNum) : 0) + '%';
+  document.getElementById('completenessBar').style.width = (compNum != null ? Math.min(100, compNum) : 0) + '%';
+
+  const statusBadge = document.getElementById('detailStatusBadge');
+  const overall = report.overallStatus || 'NOT_ASSESSED';
+  statusBadge.className = `badge ${overall}`;
+  statusBadge.textContent = overall;
+
+  const riskBadge = document.getElementById('detailRiskBadge');
+  const risk = report.riskClass || 'UNKNOWN';
+  riskBadge.className = `badge ${risk}`;
+  riskBadge.textContent = risk;
+
+  renderPendingEvidence(report);
+  renderCheckpoints(report.checkpoints || []);
+}
+
 async function loadReport(id) {
   try {
-    const report = await fetchJson(`/governance/assessments/${id}/report`);
-    currentReport = report;
-
-    // Disclaimers in footer
-    if (report.actorDisclaimer) {
-      document.getElementById('actorDisclaimer').textContent = report.actorDisclaimer;
-    }
-    if (report.riskDisclaimer) {
-      document.getElementById('riskDisclaimer').textContent = report.riskDisclaimer;
-    }
-
-    // Meta Header
-    document.getElementById('detailTitle').textContent = `Assessment · Version ${report.versionId}`;
-    document.getElementById('metaVersion').textContent = report.versionId || '—';
-    document.getElementById('metaCategory').textContent = report.category || '—';
-    document.getElementById('metaFrameworkVersion').textContent = `v${report.frameworkVersion}`;
-    document.getElementById('metaStartedAt').textContent = report.startedAt ? new Date(report.startedAt).toLocaleString() : '—';
-    document.getElementById('metaAssessmentId').textContent = report.id;
-
-    // DUAL SCORE BANNER — NEVER RENDER ONE WITHOUT THE OTHER
-    const scoreValStr = report.complianceScore != null ? report.complianceScore.toFixed(1) + '%' : '—';
-    const compValStr = report.completenessPct != null ? report.completenessPct.toFixed(1) + '%' : '—';
-    document.getElementById('scoreValue').textContent = scoreValStr;
-    document.getElementById('completenessValue').textContent = compValStr;
-
-    // Status & Risk Badges
-    const statusBadge = document.getElementById('detailStatusBadge');
-    const overall = report.overallStatus || 'NOT_ASSESSED';
-    statusBadge.className = `badge badge-${overall}`;
-    statusBadge.textContent = overall;
-
-    const riskBadge = document.getElementById('detailRiskBadge');
-    const risk = report.riskClass || 'UNKNOWN';
-    riskBadge.className = `badge badge-risk-${risk}`;
-    riskBadge.textContent = risk;
-
-    // Pending evidence checks
-    renderPendingEvidence(report);
-
-    // Checkpoints list
-    renderCheckpoints(report.checkpoints || []);
-
+    await ZDT.fetchCached(`assessment_report_${id}`, `/governance/assessments/${id}/report`, (report, fromCache) => {
+      applyReport(report, fromCache);
+    });
   } catch (err) {
-    alert("Error loading assessment report: " + err.message);
+    ZDT.toast('Error loading report: ' + err.message, 'err');
   }
 }
 
@@ -896,21 +557,18 @@ function renderPendingEvidence(report) {
   const pendingList = document.getElementById('pendingEvidenceList');
   const pendingCountBadge = document.getElementById('pendingEvidenceCount');
 
-  // Collect all metrics with provenance == NOT_ASSESSED
   const pendingMetrics = [];
   if (report.checkpoints) {
     for (const cp of report.checkpoints) {
       if (cp.metrics) {
         for (const m of cp.metrics) {
-          if (m.provenance === 'NOT_ASSESSED') {
-            pendingMetrics.push(m);
-          }
+          if (m.provenance === 'NOT_ASSESSED') pendingMetrics.push(m);
         }
       }
     }
   }
 
-  if (pendingMetrics.length === 0) {
+  if (!pendingMetrics.length) {
     pendingPanel.style.display = 'none';
     return;
   }
@@ -918,28 +576,18 @@ function renderPendingEvidence(report) {
   pendingPanel.style.display = 'block';
   pendingCountBadge.textContent = `${pendingMetrics.length} pending`;
 
-  pendingList.innerHTML = pendingMetrics.map(m => {
-    return `
-      <div class="evidence-row" id="pending-row-${esc(m.metricId)}">
-        <div>
-          <div style="font-weight:600;">${esc(m.name)}</div>
-          <div class="mono" style="font-size:11px; color:var(--color-muted);">${esc(m.metricId)}</div>
-        </div>
-        <div>
-          <input type="number" step="any" id="val-${esc(m.metricId)}" placeholder="Numeric value" style="padding:6px 10px;" />
-        </div>
-        <div>
-          <input type="text" id="ref-${esc(m.metricId)}" placeholder="Evidence reference (optional URL / ID)" style="padding:6px 10px;" />
-        </div>
-        <div>
-          <input type="text" id="act-${esc(m.metricId)}" placeholder="Actor" value="tester" style="padding:6px 10px;" />
-        </div>
-        <div>
-          <button class="primary" style="padding:6px 12px; font-size:12px;" onclick="submitEvidenceItem('${esc(m.metricId)}')">Submit</button>
-        </div>
+  pendingList.innerHTML = pendingMetrics.map(m => `
+    <div class="evidence-row" id="pending-row-${esc(m.metricId)}">
+      <div>
+        <div style="font-weight:600; font-size:12.5px;">${esc(m.name)}</div>
+        <div class="mono text-muted" style="font-size:11px;">${esc(m.metricId)}</div>
       </div>
-    `;
-  }).join('');
+      <input type="number" step="any" id="val-${esc(m.metricId)}" placeholder="Numeric value">
+      <input type="text" id="ref-${esc(m.metricId)}" placeholder="Evidence reference (URL / ID)">
+      <input type="text" id="act-${esc(m.metricId)}" placeholder="Actor" value="tester">
+      <button type="button" class="btn-sm btn-primary" onclick="submitEvidenceItem('${esc(m.metricId)}')">Submit</button>
+    </div>
+  `).join('');
 }
 
 async function submitEvidenceItem(metricId) {
@@ -948,30 +596,28 @@ async function submitEvidenceItem(metricId) {
   const actInput = document.getElementById(`act-${metricId}`);
 
   if (!valInput || valInput.value === '') {
-    alert("Please enter a numeric value for this metric.");
+    ZDT.toast('Please enter a numeric value for ' + metricId, 'warn');
     return;
   }
 
   const value = parseFloat(valInput.value);
   const evidenceRef = refInput ? refInput.value.trim() : null;
   const actor = actInput ? actInput.value.trim() : 'system';
+  const rowEl = document.getElementById(`pending-row-${metricId}`);
+  if (rowEl) rowEl.style.opacity = '0.45';
 
   try {
-    await fetchJson(`/governance/assessments/${currentAssessmentId}/evidence`, {
+    await ZDT.fetchJson(`/governance/assessments/${currentAssessmentId}/evidence`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        metricId,
-        value,
-        actor,
-        evidenceRef
-      })
+      body: JSON.stringify({ metricId, value, actor, evidenceRef })
     });
-
-    // Refresh the report view
-    await loadReport(currentAssessmentId);
+    if (rowEl) rowEl.remove();
+    ZDT.toast(`Evidence submitted for ${metricId}`, 'ok');
+    loadReport(currentAssessmentId);
   } catch (err) {
-    alert(`Failed to submit evidence for ${metricId}: ` + err.message);
+    if (rowEl) rowEl.style.opacity = '1';
+    ZDT.toast(`Failed to submit evidence: ${err.message}`, 'err');
   }
 }
 
@@ -980,14 +626,12 @@ async function reEvaluateCurrent() {
   const btn = document.getElementById('reEvaluateBtn');
   btn.disabled = true;
   btn.textContent = 'Evaluating…';
-
   try {
-    await fetchJson(`/governance/assessments/${currentAssessmentId}/evaluate`, {
-      method: 'POST'
-    });
+    await ZDT.fetchJson(`/governance/assessments/${currentAssessmentId}/evaluate`, { method: 'POST' });
+    ZDT.toast('Assessment re-evaluated', 'ok');
     await loadReport(currentAssessmentId);
   } catch (err) {
-    alert("Evaluation failed: " + err.message);
+    ZDT.toast('Evaluation failed: ' + err.message, 'err');
   } finally {
     btn.disabled = false;
     btn.textContent = '↻ Re-evaluate';
@@ -996,14 +640,14 @@ async function reEvaluateCurrent() {
 
 function renderCheckpoints(checkpoints) {
   const container = document.getElementById('checkpointsContainer');
-  if (!checkpoints || checkpoints.length === 0) {
-    container.innerHTML = '<div class="panel" style="color:var(--color-muted); text-align:center;">No checkpoints defined for this profile.</div>';
+  if (!checkpoints || !checkpoints.length) {
+    container.innerHTML = '<div class="panel text-muted" style="text-align:center;">No checkpoints defined for this profile.</div>';
     return;
   }
 
   container.innerHTML = checkpoints.map(cp => {
     const cpStatus = cp.status || 'NOT_ASSESSED';
-    const scoreFormatted = cp.weightedScore != null ? (cp.weightedScore * 100).toFixed(0) + '%' : '—';
+    const scoreFormatted = cp.weightedScore != null ? cp.weightedScore.toFixed(1) + '%' : '—';
 
     const metricsHtml = (cp.metrics || []).map(m => {
       let valDisplay = '—';
@@ -1023,79 +667,69 @@ function renderCheckpoints(checkpoints) {
             <td colspan="4" class="metric-recommendation">
               <strong>Recommendation:</strong> ${esc(m.recommendation)}
             </td>
-          </tr>
-        `;
+          </tr>`;
       }
 
       return `
         <tr>
           <td>
-            <div style="font-weight:600;">${esc(m.name)}</div>
-            <div class="mono" style="font-size:11px; color:var(--color-muted);">${esc(m.metricId)} · ${esc(m.severity || 'STANDARD')}</div>
+            <div style="font-weight:500;">${esc(m.name)}</div>
+            <div class="mono text-muted" style="font-size:11px;">${esc(m.metricId)} · ${esc(m.severity || 'STANDARD')}</div>
           </td>
           <td class="mono">${valDisplay}</td>
-          <td><span class="badge badge-${esc(mStatus)}">${esc(mStatus)}</span></td>
-          <td><span class="badge badge-prov-${esc(mProv)}">${esc(mProv)}</span></td>
+          <td><span class="badge ${esc(mStatus)}">${esc(mStatus)}</span></td>
+          <td><span class="badge ${esc(mProv)}">${esc(mProv)}</span></td>
         </tr>
-        ${recRow}
-      `;
+        ${recRow}`;
     }).join('');
 
     return `
-      <div class="panel">
-        <div class="panel-head">
-          <div style="display:flex; align-items:center; gap:12px;">
-            <div class="panel-title">${esc(cp.displayName)}</div>
-            <span class="badge badge-${esc(cpStatus)}">${esc(cpStatus)}</span>
+      <div class="panel panel-flush section">
+        <div class="panel-head" style="padding:14px 18px 10px; margin-bottom:0; border-bottom:1px solid var(--border-subtle);">
+          <div class="panel-title">
+            <span>${esc(cp.displayName)}</span>
+            <span class="badge ${esc(cpStatus)}">${esc(cpStatus)}</span>
           </div>
-          <div class="panel-badge">Score: ${scoreFormatted}</div>
+          <span class="panel-meta">Checkpoint Score: ${scoreFormatted}</span>
         </div>
-        <table style="margin-top: 8px;">
-          <thead>
-            <tr>
-              <th style="width:40%;">Metric</th>
-              <th style="width:20%;">Value</th>
-              <th style="width:20%;">Status</th>
-              <th style="width:20%;">Provenance</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${metricsHtml}
-          </tbody>
-        </table>
-      </div>
-    `;
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:42%;">Metric</th>
+                <th style="width:18%;">Value</th>
+                <th style="width:20%;">Status</th>
+                <th style="width:20%;">Provenance</th>
+              </tr>
+            </thead>
+            <tbody>${metricsHtml}</tbody>
+          </table>
+        </div>
+      </div>`;
   }).join('');
 }
 
-/* ============================================================
-   INITIALIZATION & HASH ROUTING
-   ============================================================ */
-window.addEventListener('DOMContentLoaded', () => {
+function handleRoute() {
   const hash = window.location.hash;
   if (hash.startsWith('#assessment-')) {
     const id = hash.replace('#assessment-', '');
-    showDetail(id);
-  } else if (hash === '#new') {
-    showNewForm();
-  } else {
-    showList();
-  }
-});
-
-window.addEventListener('hashchange', () => {
-  const hash = window.location.hash;
-  if (hash.startsWith('#assessment-')) {
-    const id = hash.replace('#assessment-', '');
-    if (currentAssessmentId !== id || currentView !== 'detail') {
-      showDetail(id);
-    }
+    if (currentAssessmentId !== id || currentView !== 'detail') showDetail(id);
   } else if (hash === '#new') {
     if (currentView !== 'new') showNewForm();
   } else {
-    if (currentView !== 'list') showList();
+    showList();
   }
+}
+
+ZDT.initShell({
+  activePage: 'assessment',
+  title: 'Governance & Assessment',
+  breadcrumb: 'Governance & Assessment',
+  onRefresh: () => currentView === 'detail' && currentAssessmentId ? loadReport(currentAssessmentId) : loadAssessments()
 });
+
+window.addEventListener('DOMContentLoaded', handleRoute);
+window.addEventListener('hashchange', handleRoute);
 </script>
 </body>
 </html>

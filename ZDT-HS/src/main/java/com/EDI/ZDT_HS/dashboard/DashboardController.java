@@ -8,17 +8,27 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.EDI.ZDT_HS.lifecycle.ModelVersion;
 import com.EDI.ZDT_HS.lifecycle.NaiveVersionManager;
@@ -31,8 +41,30 @@ import io.micrometer.core.instrument.Metrics;
 @RequestMapping("/api/dashboard")
 public class DashboardController {
 
+    private static final int RING_BUFFER_CAPACITY = 60;
+
+    public record TelemetrySample(
+            long timestamp,
+            Double workingSetMb,
+            Double nmtCommittedMb,
+            Double heapUsedMb,
+            double reqPerSecTenSec,
+            double p50Ms,
+            double p99Ms) {}
+
     private final NaiveVersionManager versionManager;
     private final RequestTrackingFilter tracker;
+    private final long pid = ProcessHandle.current().pid();
+
+    private final Deque<TelemetrySample> ringBuffer = new ArrayDeque<>(RING_BUFFER_CAPACITY);
+    private final CopyOnWriteArrayList<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+
+    private volatile long cachedWorkingSetBytes = -1;
+    private volatile long cachedNmtBytes = -1;
+    private volatile long lastNmtPollAt = 0;
+
+    private ScheduledExecutorService samplerExecutor;
+    private ScheduledExecutorService processProbeExecutor;
 
     public DashboardController(NaiveVersionManager versionManager,
                                RequestTrackingFilter tracker) {
@@ -40,12 +72,104 @@ public class DashboardController {
         this.tracker = tracker;
     }
 
+    @PostConstruct
+    void startBackgroundTelemetry() {
+        samplerExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "dashboard-telemetry-sampler");
+            t.setDaemon(true);
+            return t;
+        });
+        processProbeExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "dashboard-process-probe");
+            t.setDaemon(true);
+            return t;
+        });
+
+        // Pre-warm OS working set & NMT off the HTTP thread before first client request
+        processProbeExecutor.submit(this::refreshProcessMetrics);
+        processProbeExecutor.scheduleWithFixedDelay(this::refreshProcessMetrics, 2, 2, TimeUnit.SECONDS);
+
+        // Pre-warm rolling ring buffer immediately and stream ticks every 1s
+        sampleAndBroadcast();
+        samplerExecutor.scheduleAtFixedRate(this::sampleAndBroadcast, 1, 1, TimeUnit.SECONDS);
+    }
+
+    @PreDestroy
+    void stopBackgroundTelemetry() {
+        for (SseEmitter emitter : emitters) {
+            try { emitter.complete(); } catch (Exception ignored) {}
+        }
+        emitters.clear();
+        if (samplerExecutor != null) samplerExecutor.shutdownNow();
+        if (processProbeExecutor != null) processProbeExecutor.shutdownNow();
+    }
+
+    private void refreshProcessMetrics() {
+        long ws = queryWorkingSet(pid);
+        if (ws >= 0) cachedWorkingSetBytes = ws;
+        long now = System.currentTimeMillis();
+        if (now - lastNmtPollAt >= 5000 || cachedNmtBytes < 0) {
+            long nmt = queryNmt(pid);
+            if (nmt >= 0) cachedNmtBytes = nmt;
+            lastNmtPollAt = now;
+        }
+    }
+
+    private TelemetrySample recordSample(RequestTrackingFilter.Snapshot live) {
+        MemoryMXBean mem = ManagementFactory.getMemoryMXBean();
+        long heap = mem.getHeapMemoryUsage().getUsed();
+        long ws = cachedWorkingSetBytes;
+        long nmt = cachedNmtBytes;
+        TelemetrySample sample = new TelemetrySample(
+                System.currentTimeMillis(),
+                ws > 0 ? Math.round((ws / 1048576.0) * 10.0) / 10.0 : null,
+                nmt > 0 ? Math.round((nmt / 1048576.0) * 10.0) / 10.0 : null,
+                heap > 0 ? Math.round((heap / 1048576.0) * 10.0) / 10.0 : null,
+                live.reqPerSecondTenSec(),
+                Math.round((live.p50Micros() / 1000.0) * 100.0) / 100.0,
+                Math.round((live.p99Micros() / 1000.0) * 100.0) / 100.0
+        );
+        synchronized (ringBuffer) {
+            if (ringBuffer.size() >= RING_BUFFER_CAPACITY) {
+                ringBuffer.removeFirst();
+            }
+            ringBuffer.addLast(sample);
+        }
+        return sample;
+    }
+
+    private List<TelemetrySample> snapshotBuffer() {
+        synchronized (ringBuffer) {
+            return new ArrayList<>(ringBuffer);
+        }
+    }
+
+    private void sampleAndBroadcast() {
+        try {
+            RequestTrackingFilter.Snapshot live = tracker.snapshot();
+            TelemetrySample sample = recordSample(live);
+            if (emitters.isEmpty()) return;
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("state", state());
+            payload.put("live", live);
+            payload.put("sample", sample);
+
+            for (SseEmitter emitter : emitters) {
+                try {
+                    emitter.send(SseEmitter.event().name("tick").data(payload));
+                } catch (Exception ex) {
+                    emitters.remove(emitter);
+                    try { emitter.complete(); } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
     @GetMapping("/state")
     public Map<String, Object> state() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("currentVersion", versionManager.getCurrentVersionId());
-
-        long pid = ProcessHandle.current().pid();
         out.put("pid", pid);
 
         List<Map<String, Object>> versions = new ArrayList<>();
@@ -74,8 +198,9 @@ public class DashboardController {
         counters.put("quarantined", counterValue("model.quarantined.count"));
         out.put("counters", counters);
 
-        out.put("workingSetBytes", cachedWorkingSet(pid));
-        out.put("nmtCommittedBytes", cachedNmt(pid));
+        // Non-blocking volatile reads updated off-thread
+        out.put("workingSetBytes", cachedWorkingSetBytes);
+        out.put("nmtCommittedBytes", cachedNmtBytes);
 
         return out;
     }
@@ -85,25 +210,41 @@ public class DashboardController {
         return tracker.snapshot();
     }
 
+    @GetMapping("/buffer")
+    public List<TelemetrySample> buffer() {
+        return snapshotBuffer();
+    }
+
+    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter stream() {
+        SseEmitter emitter = new SseEmitter(0L);
+        emitters.add(emitter);
+        emitter.onCompletion(() -> emitters.remove(emitter));
+        emitter.onTimeout(() -> {
+            emitters.remove(emitter);
+            emitter.complete();
+        });
+        emitter.onError(e -> emitters.remove(emitter));
+
+        try {
+            Map<String, Object> initPayload = new LinkedHashMap<>();
+            initPayload.put("state", state());
+            initPayload.put("live", tracker.snapshot());
+            initPayload.put("memBuffer", snapshotBuffer());
+            emitter.send(SseEmitter.event().name("init").data(initPayload));
+        } catch (Exception ex) {
+            emitters.remove(emitter);
+            emitter.completeWithError(ex);
+        }
+        return emitter;
+    }
+
     private double counterValue(String name) {
         try {
             var meters = Metrics.globalRegistry.find(name).counters();
             for (Counter c : meters) return c.count();
         } catch (Exception ignored) {}
         return 0.0;
-    }
-
-    // -------- working set via PowerShell, cached --------
-
-    private long lastWorkingSet = -1;
-    private long lastWorkingSetAt = 0;
-
-    private long cachedWorkingSet(long pid) {
-        long now = System.currentTimeMillis();
-        if (now - lastWorkingSetAt < 2000 && lastWorkingSet >= 0) return lastWorkingSet;
-        lastWorkingSet = queryWorkingSet(pid);
-        lastWorkingSetAt = now;
-        return lastWorkingSet;
     }
 
     private String resolvePowerShell() {
@@ -146,21 +287,8 @@ public class DashboardController {
         }
     }
 
-    // -------- NMT committed, cached --------
-
     private static final Pattern NMT_TOTAL =
             Pattern.compile("Total:.*committed=(\\d+)KB");
-
-    private long lastNmt = -1;
-    private long lastNmtAt = 0;
-
-    private long cachedNmt(long pid) {
-        long now = System.currentTimeMillis();
-        if (now - lastNmtAt < 5000 && lastNmt >= 0) return lastNmt;
-        lastNmt = queryNmt(pid);
-        lastNmtAt = now;
-        return lastNmt;
-    }
 
     private long queryNmt(long pid) {
         try {

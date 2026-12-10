@@ -1,6 +1,6 @@
 package com.EDI.ZDT_HS.config;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -12,7 +12,7 @@ public class ZdtConfig {
 
     private Model model = new Model();
     private Inference inference = new Inference();
-    private Map<String, ModelSpec> models = new HashMap<>();
+    private Map<String, ModelSpec> models = new LinkedHashMap<>();
     private Cors cors = new Cors();
 
     public Model getModel() { return model; }

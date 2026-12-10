@@ -153,6 +153,9 @@ public class NaiveVersionManager {
         }
 
         versions.put(versionId, version);
+        if (existing != null && existing.isActive()) {
+            existing.markForEviction();
+        }
         loadCounter.increment();
         historyExecutor.submit(() -> {
             try {
@@ -162,6 +165,29 @@ public class NaiveVersionManager {
             }
         });
         log.info("Loaded model version: {} from {}", versionId, modelPath);
+    }
+
+    public ModelVersion.Lease acquireVersion(String versionId) {
+        if (versionId == null) {
+            throw new IllegalArgumentException("versionId must not be null");
+        }
+        ModelVersion version = versions.get(versionId);
+        if (version == null) {
+            throw new IllegalStateException("Version not loaded: " + versionId);
+        }
+        return version.acquire();
+    }
+
+    public void hotSwapSlot(String versionId, String modelPath) throws Exception {
+        ModelVersion previous = versions.get(versionId);
+        String prevInstance = previous != null ? previous.getInstanceId().substring(0, 8) : null;
+        loadVersion(versionId, modelPath);
+        swapCounter.increment();
+        try {
+            history.recordSwap(prevInstance != null ? versionId + "@" + prevInstance : null, versionId);
+        } catch (Exception e) {
+            log.warn("Failed to record slot swap: {}", e.getMessage());
+        }
     }
 
     public void swapTo(String versionId) {

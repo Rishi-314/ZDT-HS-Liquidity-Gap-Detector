@@ -28,7 +28,15 @@ public class InferenceService {
     }
 
     public float[] infer(float[] inputData, long[] inputShape, long sleepMs) throws Exception {
-        ModelVersion.Lease lease = versionManager.acquireCurrent();
+        return inferWithLease(versionManager.acquireCurrent(), inputData, inputShape, sleepMs);
+    }
+
+    /** Run inference against a specific loaded model version using ZDT-HS lease pinning. */
+    public float[] inferVersion(String versionId, float[] inputData, long[] inputShape) throws Exception {
+        return inferWithLease(versionManager.acquireVersion(versionId), inputData, inputShape, 0L);
+    }
+
+    private float[] inferWithLease(ModelVersion.Lease lease, float[] inputData, long[] inputShape, long sleepMs) throws Exception {
         ModelVersion version = lease.getVersion();
         try {
             OrtEnvironment env = version.getEnvironment();
