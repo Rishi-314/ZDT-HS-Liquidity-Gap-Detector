@@ -1,0 +1,37 @@
+2026-12-10 21:57:52.728 INFO  [] o.s.b.t.m.w.SpringBootMockServletContext - Initializing Spring TestDispatcherServlet ''
+2026-12-10 21:57:52.728 INFO  [] o.s.t.w.s.TestDispatcherServlet - Initializing Servlet ''
+2026-12-10 21:57:52.729 INFO  [] o.s.t.w.s.TestDispatcherServlet - Completed initialization in 1 ms
+2026-12-10 21:57:52.949 INFO  [] c.E.Z.lifecycle.NaiveVersionManager - Swapped current version (SELF_HEALING_INT8): v2 -> v1-int8
+2026-12-10 21:57:52.950 DEBUG [] c.E.Z.service.ModelHistoryService - History � recorded swap v2 -> v1-int8
+>>> Evicted model version: v2 [instance=93bbb5f5]
+2026-12-10 21:57:52.954 DEBUG [] c.E.Z.service.ModelHistoryService - History � recorded close of v2 (state=CLOSED)
+2026-12-10 21:57:52.958 WARN  [] c.E.Z.hardware.SelfHealingService - Autonomous Self-Healing: INT8 fallback activated: v2 -> v1-int8 (CPU 79.0�C (predicted peak 79.0�C))
+2026-12-10 21:57:53.925 INFO  [] c.E.Z.lifecycle.NaiveVersionManager - Loaded model version: v2 from src/main/resources/models/model-v2.onnx (26143 bytes)
+2026-12-10 21:57:53.925 DEBUG [] c.E.Z.service.ModelHistoryService - History � recorded load of v2 (instance=abda6edd-0113-4bd0-a52a-3867c85fc3fd)
+2026-12-10 21:57:53.934 INFO  [] c.E.Z.lifecycle.NaiveVersionManager - Swapped current version (NORMAL): v1-int8 -> v2
+2026-12-10 21:57:53.935 DEBUG [] c.E.Z.service.ModelHistoryService - History � recorded swap v1-int8 -> v2
+>>> Evicted model version: v1-int8 [instance=64eb68f4]
+2026-12-10 21:57:53.947 INFO  [] c.E.Z.hardware.SelfHealingService - Autonomous Self-Healing: FP32 restored: v1-int8 -> v2 (CPU temperature cooled to 65.0�C (< 68.0�C) and RAM headroom sufficient)
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.492 s -- in com.EDI.ZDT_HS.hardware.PipelineLifecycleIntegrationTests
+[INFO] Running com.EDI.ZDT_HS.liquidity.LiquidityIntegrationTests
+2026-12-10 21:57:53.959 INFO  [] o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.EDI.ZDT_HS.liquidity.LiquidityIntegrationTests]: LiquidityIntegrationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-10 21:57:53.992 INFO  [] o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.EDI.ZDT_HS.ZdtHsApplication for test class com.EDI.ZDT_HS.liquidity.LiquidityIntegrationTests
+2026-12-10 21:57:53.993 INFO  [] o.s.t.c.s.AnnotationConfigContextLoaderUtils - Could not detect default configuration classes for test class [com.EDI.ZDT_HS.liquidity.LiquidityIntegrationTests]: LiquidityIntegrationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-10 21:57:53.994 INFO  [] o.s.b.t.c.SpringBootTestContextBootstrapper - Found @SpringBootConfiguration com.EDI.ZDT_HS.ZdtHsApplication for test class com.EDI.ZDT_HS.liquidity.LiquidityIntegrationTests
+2026-12-10 21:57:53.997 INFO  [] o.s.b.t.m.w.SpringBootMockServletContext - Initializing Spring TestDispatcherServlet ''
+2026-12-10 21:57:53.998 INFO  [] o.s.t.w.s.TestDispatcherServlet - Initializing Servlet ''
+2026-12-10 21:57:53.999 INFO  [] o.s.t.w.s.TestDispatcherServlet - Completed initialization in 1 ms
+2026-12-10 21:57:54.288 INFO  [] c.E.Z.lifecycle.NaiveVersionManager - Loaded model version: v2 from src/main/resources/models/model-v2.onnx (26143 bytes)
+2026-12-10 21:57:54.288 DEBUG [] c.E.Z.service.ModelHistoryService - History � recorded load of v2 (instance=254ed152-4978-4d9d-a09a-5cb647959a81)
+2026-12-10 21:57:54.293 ERROR [] c.E.Z.hardware.SelfHealingService - Failed restoring FP32 model v2: Swap denied for v2: assessment 49a8bb11-073a-414a-9794-679392181260 FAILED; see /governance/assessments/49a8bb11-073a-414a-9794-679392181260/report
+com.EDI.ZDT_HS.governance.SwapDeniedException: Swap denied for v2: assessment 49a8bb11-073a-414a-9794-679392181260 FAILED; see /governance/assessments/49a8bb11-073a-414a-9794-679392181260/report
+	at com.EDI.ZDT_HS.assessment.service.AssessmentGate.assertCanSwap(AssessmentGate.java:169) ~[classes/:na]
+	at com.EDI.ZDT_HS.lifecycle.NaiveVersionManager.executeSwap(NaiveVersionManager.java:339) ~[classes/:na]
+	at com.EDI.ZDT_HS.lifecycle.NaiveVersionManager.swapTo(NaiveVersionManager.java:322) ~[classes/:na]
+	at com.EDI.ZDT_HS.hardware.SelfHealingService.restoreFp32Model(SelfHealingService.java:227) ~[classes/:na]
+	at com.EDI.ZDT_HS.hardware.SelfHealingService.evaluatePolicy(SelfHealingService.java:137) ~[classes/:na]
+	at com.EDI.ZDT_HS.hardware.SelfHealingService.onTelemetry(SelfHealingService.java:108) ~[classes/:na]
+	at com.EDI.ZDT_HS.hardware.HardwareMonitoringService.sampleOnce(HardwareMonitoringService.java:950) ~[classes/:na]
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[na:na]
+	at java.base/java.util.concurrent.FutureTask.runAndReset(FutureTask.java:371) ~[na:na]
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:310) ~[na:na]
