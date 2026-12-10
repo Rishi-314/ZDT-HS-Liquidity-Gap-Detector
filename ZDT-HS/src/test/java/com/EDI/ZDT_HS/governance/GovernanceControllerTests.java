@@ -1,8 +1,9 @@
 package com.EDI.ZDT_HS.governance;
 
+import com.EDI.ZDT_HS.assessment.config.AssessmentGateProperties;
 import com.EDI.ZDT_HS.lifecycle.NaiveVersionManager;
-import com.EDI.ZDT_HS.repository.AuditEventRepository;
 import com.EDI.ZDT_HS.repository.GovernedVersionRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
@@ -37,6 +38,11 @@ class GovernanceControllerTests {
     @Autowired
     private NaiveVersionManager versionManager;
 
+    @Autowired
+    private AssessmentGateProperties gateProperties;
+
+    private boolean prevGateEnabled;
+
     @BeforeAll
     static void cleanupTestArtifacts(
             @Autowired GovernedVersionRepository versionRepo) {
@@ -45,7 +51,14 @@ class GovernanceControllerTests {
 
     @BeforeEach
     void setup() {
+        prevGateEnabled = gateProperties.getGate().isEnabled();
+        gateProperties.getGate().setEnabled(false);
         mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
+    }
+
+    @AfterEach
+    void tearDown() {
+        gateProperties.getGate().setEnabled(prevGateEnabled);
     }
 
     @Test

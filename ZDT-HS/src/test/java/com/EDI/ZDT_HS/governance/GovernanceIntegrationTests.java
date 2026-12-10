@@ -1,12 +1,15 @@
 package com.EDI.ZDT_HS.governance;
 
+import com.EDI.ZDT_HS.assessment.config.AssessmentGateProperties;
 import com.EDI.ZDT_HS.domain.AuditEventEntity;
 import com.EDI.ZDT_HS.domain.GovernanceStatus;
 import com.EDI.ZDT_HS.domain.GovernedVersionEntity;
 import com.EDI.ZDT_HS.lifecycle.NaiveVersionManager;
 import com.EDI.ZDT_HS.repository.AuditEventRepository;
 import com.EDI.ZDT_HS.repository.GovernedVersionRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -40,6 +43,22 @@ class GovernanceIntegrationTests {
 
     @Autowired
     private NaiveVersionManager versionManager;
+
+    @Autowired
+    private AssessmentGateProperties gateProperties;
+
+    private boolean prevGateEnabled;
+
+    @BeforeEach
+    void disableAssessmentGateForGovernanceOnlyTests() {
+        prevGateEnabled = gateProperties.getGate().isEnabled();
+        gateProperties.getGate().setEnabled(false);
+    }
+
+    @AfterEach
+    void restoreAssessmentGate() {
+        gateProperties.getGate().setEnabled(prevGateEnabled);
+    }
 
     @BeforeAll
     static void resetCleanState(

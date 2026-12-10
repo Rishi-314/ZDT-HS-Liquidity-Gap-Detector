@@ -51,7 +51,8 @@ public class AssessmentGateTests {
                 id, versionId, ModelCategory.TRADITIONAL_ML, null, 1, "[]", Instant.now(), "tester"
         );
         assessment.setOverallStatus(status);
-        assessment.setComplianceScore(status == MetricStatus.PASS ? 100.0 : 50.0);
+        assessment.setComplianceScore(
+                status == MetricStatus.PASS ? 100.0 : (status == MetricStatus.WARNING ? 80.0 : 50.0));
         assessment.setCompletenessPct(100.0);
         return assessmentRepo.save(assessment);
     }
@@ -167,6 +168,19 @@ public class AssessmentGateTests {
             AssessmentEntity asm = createAssessment(versionId, MetricStatus.PASS);
             seedAllMetrics(asm, MetricStatus.PASS, EvidenceProvenance.SUBMITTED);
             assertDoesNotThrow(() -> assessmentGate.assertCanSwap(versionId));
+        }
+
+        @Test
+        void testLowQualityScoreDenied() {
+            String versionId = "test-low-score-v1";
+            AssessmentEntity asm = createAssessment(versionId, MetricStatus.WARNING);
+            asm.setComplianceScore(55.0);
+            assessmentRepo.save(asm);
+            seedAllMetrics(asm, MetricStatus.PASS, EvidenceProvenance.SUBMITTED);
+            SwapDeniedException ex = assertThrows(SwapDeniedException.class, () ->
+                    assessmentGate.assertCanSwap(versionId)
+            );
+            assertTrue(ex.getReason().contains("quality score"), "Reason should indicate quality score below threshold");
         }
 
         @Test
