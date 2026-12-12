@@ -1,0 +1,7 @@
+phase,repetition,durationMs,totalRequests,successfulRequests,failedRequests,interruptedRequests,throughputRps,avgLatencyMs,p50LatencyMs,p95LatencyMs,p99LatencyMs,maxLatencyMs,swapsExecuted,avgModelLoadMs,avgSwapDurationMs,inferenceDowntimeMs,memoryBeforeMb,memoryDuringMb,memoryAfterMb,peakRamMb,memoryOverheadMb,avgCpuUtilPct,avgCpuTempC,avgPageFaultRatePerSec,avgGateEvalMs,avgPredictiveAdmissionMs,avgGovernanceOverheadMs,avgAuditOverheadMs,avgRetirementDurationMs,fallbackTransitionMs,fp32RestorationMs,predictionIntegrityOk,auditChainValid
+BEFORE,1,3049,669,662,7,7,217.12,3.254,1.329,9.996,27.149,31.921,4,24.437,30.446,119.569,621.83,464.3,412.75,621.83,0.0,31.09,,58454.25,,,,,,,,true,true
+BEFORE,2,3027,672,665,7,7,219.69,2.871,1.195,7.888,29.236,41.29,4,24.512,35.367,121.518,412.75,417.52,418.23,421.43,8.68,31.01,,44368.95,,,,,,,,true,true
+BEFORE,3,3034,663,655,8,8,215.89,3.183,1.325,9.255,29.185,34.417,4,30.478,41.393,146.539,418.23,419.46,424.09,424.09,5.86,30.47,,76756.59,,,,,,,,true,true
+AFTER,1,3181,670,670,0,0,210.63,2.948,1.305,9.262,14.978,73.307,4,58.228,26.996,0.0,424.09,435.24,455.78,455.78,31.69,30.57,,56583.5,1.054,0.048,74.485,41.401,10.715,35.414,41.886,true,true
+AFTER,2,3148,630,630,0,0,200.13,3.071,1.289,9.654,15.214,21.609,4,60.207,33.215,0.0,466.0,475.5,457.1,485.64,19.64,28.41,,88384.66,1.006,0.058,67.303,17.926,0.009,50.133,27.163,true,true
+AFTER,3,3141,691,691,0,0,219.99,2.649,1.268,7.757,14.1,33.178,4,58.279,26.513,0.0,457.1,499.75,505.28,505.28,48.18,32.22,,64783.03,1.016,0.064,64.346,18.781,0.008,39.495,21.865,true,true

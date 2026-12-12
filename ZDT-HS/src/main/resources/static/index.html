@@ -672,7 +672,7 @@ async function runDetect() {
   updateScenarioHighlights();
   document.getElementById('latestTickMeta').textContent = 'running…';
   try {
-    const data = await postJson(API.detect(), { sequential: true });
+    const data = await postJson(API.detect(), { sequential: false });
     renderLatestDetection(data);
     refreshState();
   } catch (e) {

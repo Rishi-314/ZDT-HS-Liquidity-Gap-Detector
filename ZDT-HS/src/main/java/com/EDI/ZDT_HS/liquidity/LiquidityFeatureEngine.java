@@ -142,19 +142,28 @@ public class LiquidityFeatureEngine {
     }
 
     public synchronized ComputedFeatures ingestSample(Integer requestedIndex, boolean sequential) {
-        if (sampleData.isEmpty()) {
-            throw new IllegalStateException("No sample orderbook data available");
+        if (requestedIndex != null && !sampleData.isEmpty()
+                && requestedIndex >= 0 && requestedIndex < sampleData.size()) {
+            return ingestRow(sampleData.get(requestedIndex), requestedIndex);
         }
-        int idx;
-        if (requestedIndex != null && requestedIndex >= 0 && requestedIndex < sampleData.size()) {
-            idx = requestedIndex;
-        } else if (sequential) {
-            idx = cursor;
+        if (sequential && !sampleData.isEmpty()) {
+            int idx = cursor;
             cursor = (cursor + 1) % sampleData.size();
-        } else {
-            idx = ThreadLocalRandom.current().nextInt(sampleData.size());
+            return ingestRow(sampleData.get(idx), idx);
         }
-        return ingestRow(sampleData.get(idx), idx);
+        return ingestSimulatedTick();
+    }
+
+    private ComputedFeatures ingestSimulatedTick() {
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        if (rng.nextDouble() < 0.80) {
+            // 80% No Liquidity Gap: alternate randomly between calm and volatile-but-liquid regimes
+            String noGapScenario = rng.nextDouble() < 0.75 ? "NORMAL" : "VOLATILE_TREND";
+            return ingestScenario(noGapScenario);
+        }
+        // 20% Liquidity Gap: randomly distribute across gap-inducing market shocks
+        String[] gapScenarios = {"SPREAD_SPIKE", "DEPTH_COLLAPSE", "CHAOTIC_SHOCK"};
+        return ingestScenario(gapScenarios[rng.nextInt(gapScenarios.length)]);
     }
 
     public synchronized ComputedFeatures ingestCustom(double bidPrice, double askPrice,
@@ -173,10 +182,10 @@ public class LiquidityFeatureEngine {
         String key = scenario == null ? "NORMAL" : scenario.trim().toUpperCase();
         switch (key) {
             case "SPREAD_SPIKE" -> {
-                bid = lastMid - 0.45;
-                ask = lastMid + 0.55;
-                bidVol = 180.0;
-                askVol = 140.0;
+                bid = lastMid - 0.80;
+                ask = lastMid + 0.90;
+                bidVol = 60.0;
+                askVol = 50.0;
             }
             case "DEPTH_COLLAPSE" -> {
                 bid = lastMid - 0.30;

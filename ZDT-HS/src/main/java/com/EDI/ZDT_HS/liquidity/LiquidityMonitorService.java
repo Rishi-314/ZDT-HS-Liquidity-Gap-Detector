@@ -262,7 +262,11 @@ public class LiquidityMonitorService {
                 featureEngine.recentPrices(100), features.spreadZ(), features.depthZ());
         lastSpectral = routing.spectral();
 
-        String selectedModel = "PINNED".equals(routingMode) ? pinnedModel : routing.selectedModel();
+        String selectedModel = "PINNED".equals(routingMode)
+                ? pinnedModel
+                : (!sequential
+                        ? MODEL_TYPES.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(MODEL_TYPES.size()))
+                        : routing.selectedModel());
         String regime = routing.marketRegime();
 
         detectLifecycleChanges();

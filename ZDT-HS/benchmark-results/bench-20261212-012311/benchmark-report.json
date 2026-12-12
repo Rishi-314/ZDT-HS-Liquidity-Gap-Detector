@@ -1,0 +1,712 @@
+{
+  "runId" : "bench-20261212-012311",
+  "startedAt" : "2026-12-12T01:23:11.388251100Z",
+  "completedAt" : "2026-12-12T01:23:32.374554100Z",
+  "config" : {
+    "repetitions" : 3,
+    "durationMs" : 3000,
+    "concurrency" : 4,
+    "swapCount" : 4,
+    "clientTimeoutMs" : 20,
+    "warmupRequests" : 30,
+    "runInt8FallbackProbe" : true
+  },
+  "environment" : {
+    "os" : "Windows 11",
+    "javaVersion" : "26.0.1",
+    "cpuCores" : 16,
+    "models" : [ "liquidity-tcn", "liquidity-rnn", "liquidity-lstm", "liquidity-hybrid" ],
+    "int8FallbackModel" : "liquidity-tcn-int8",
+    "lhmProviderOnline" : false,
+    "lhmProviderStatus" : "LHM_NOT_RUNNING",
+    "clockSource" : "ProcessorInformation",
+    "ramSource" : "OperatingSystemMXBean",
+    "pageFaultSource" : "PerfRawData_PerfOS_Memory"
+  },
+  "beforeRepetitions" : [ {
+    "phase" : "BEFORE",
+    "repetition" : 1,
+    "durationMs" : 3049,
+    "totalRequests" : 669,
+    "successfulRequests" : 662,
+    "failedRequests" : 7,
+    "interruptedRequests" : 7,
+    "validPredictions" : 662,
+    "throughputRps" : 217.12,
+    "avgLatencyMs" : 3.254,
+    "p50LatencyMs" : 1.329,
+    "p95LatencyMs" : 9.996,
+    "p99LatencyMs" : 27.149,
+    "maxLatencyMs" : 31.921,
+    "swapsExecuted" : 4,
+    "avgModelLoadMs" : 24.437,
+    "avgSwapDurationMs" : 30.446,
+    "maxSwapDurationMs" : 50.528,
+    "inferenceDowntimeMs" : 119.569,
+    "memoryBeforeMb" : 621.83,
+    "memoryDuringMb" : 464.3,
+    "memoryAfterMb" : 412.75,
+    "peakRamMb" : 621.83,
+    "memoryOverheadMb" : 0.0,
+    "avgCpuUtilPct" : 31.09,
+    "avgCpuTempC" : null,
+    "avgPageFaultRatePerSec" : 58454.25,
+    "avgGateEvalMs" : null,
+    "avgPredictiveAdmissionMs" : null,
+    "avgGovernanceOverheadMs" : null,
+    "avgAuditOverheadMs" : null,
+    "avgRetirementDurationMs" : null,
+    "effectiveWatchdogDeadlineMs" : null,
+    "clockRatio" : null,
+    "fallbackTransitionMs" : null,
+    "fp32RestorationMs" : null,
+    "predictionIntegrityOk" : true,
+    "auditChainValid" : true
+  }, {
+    "phase" : "BEFORE",
+    "repetition" : 2,
+    "durationMs" : 3027,
+    "totalRequests" : 672,
+    "successfulRequests" : 665,
+    "failedRequests" : 7,
+    "interruptedRequests" : 7,
+    "validPredictions" : 665,
+    "throughputRps" : 219.69,
+    "avgLatencyMs" : 2.871,
+    "p50LatencyMs" : 1.195,
+    "p95LatencyMs" : 7.888,
+    "p99LatencyMs" : 29.236,
+    "maxLatencyMs" : 41.29,
+    "swapsExecuted" : 4,
+    "avgModelLoadMs" : 24.512,
+    "avgSwapDurationMs" : 35.367,
+    "maxSwapDurationMs" : 48.061,
+    "inferenceDowntimeMs" : 121.518,
+    "memoryBeforeMb" : 412.75,
+    "memoryDuringMb" : 417.52,
+    "memoryAfterMb" : 418.23,
+    "peakRamMb" : 421.43,
+    "memoryOverheadMb" : 8.68,
+    "avgCpuUtilPct" : 31.01,
+    "avgCpuTempC" : null,
+    "avgPageFaultRatePerSec" : 44368.95,
+    "avgGateEvalMs" : null,
+    "avgPredictiveAdmissionMs" : null,
+    "avgGovernanceOverheadMs" : null,
+    "avgAuditOverheadMs" : null,
+    "avgRetirementDurationMs" : null,
+    "effectiveWatchdogDeadlineMs" : null,
+    "clockRatio" : null,
+    "fallbackTransitionMs" : null,
+    "fp32RestorationMs" : null,
+    "predictionIntegrityOk" : true,
+    "auditChainValid" : true
+  }, {
+    "phase" : "BEFORE",
+    "repetition" : 3,
+    "durationMs" : 3034,
+    "totalRequests" : 663,
+    "successfulRequests" : 655,
+    "failedRequests" : 8,
+    "interruptedRequests" : 8,
+    "validPredictions" : 655,
+    "throughputRps" : 215.89,
+    "avgLatencyMs" : 3.183,
+    "p50LatencyMs" : 1.325,
+    "p95LatencyMs" : 9.255,
+    "p99LatencyMs" : 29.185,
+    "maxLatencyMs" : 34.417,
+    "swapsExecuted" : 4,
+    "avgModelLoadMs" : 30.478,
+    "avgSwapDurationMs" : 41.393,
+    "maxSwapDurationMs" : 55.48,
+    "inferenceDowntimeMs" : 146.539,
+    "memoryBeforeMb" : 418.23,
+    "memoryDuringMb" : 419.46,
+    "memoryAfterMb" : 424.09,
+    "peakRamMb" : 424.09,
+    "memoryOverheadMb" : 5.86,
+    "avgCpuUtilPct" : 30.47,
+    "avgCpuTempC" : null,
+    "avgPageFaultRatePerSec" : 76756.59,
+    "avgGateEvalMs" : null,
+    "avgPredictiveAdmissionMs" : null,
+    "avgGovernanceOverheadMs" : null,
+    "avgAuditOverheadMs" : null,
+    "avgRetirementDurationMs" : null,
+    "effectiveWatchdogDeadlineMs" : null,
+    "clockRatio" : null,
+    "fallbackTransitionMs" : null,
+    "fp32RestorationMs" : null,
+    "predictionIntegrityOk" : true,
+    "auditChainValid" : true
+  } ],
+  "afterRepetitions" : [ {
+    "phase" : "AFTER",
+    "repetition" : 1,
+    "durationMs" : 3181,
+    "totalRequests" : 670,
+    "successfulRequests" : 670,
+    "failedRequests" : 0,
+    "interruptedRequests" : 0,
+    "validPredictions" : 670,
+    "throughputRps" : 210.63,
+    "avgLatencyMs" : 2.948,
+    "p50LatencyMs" : 1.305,
+    "p95LatencyMs" : 9.262,
+    "p99LatencyMs" : 14.978,
+    "maxLatencyMs" : 73.307,
+    "swapsExecuted" : 4,
+    "avgModelLoadMs" : 58.228,
+    "avgSwapDurationMs" : 26.996,
+    "maxSwapDurationMs" : 29.807,
+    "inferenceDowntimeMs" : 0.0,
+    "memoryBeforeMb" : 424.09,
+    "memoryDuringMb" : 435.24,
+    "memoryAfterMb" : 455.78,
+    "peakRamMb" : 455.78,
+    "memoryOverheadMb" : 31.69,
+    "avgCpuUtilPct" : 30.57,
+    "avgCpuTempC" : null,
+    "avgPageFaultRatePerSec" : 56583.5,
+    "avgGateEvalMs" : 1.054,
+    "avgPredictiveAdmissionMs" : 0.048,
+    "avgGovernanceOverheadMs" : 74.485,
+    "avgAuditOverheadMs" : 41.401,
+    "avgRetirementDurationMs" : 10.715,
+    "effectiveWatchdogDeadlineMs" : 3333,
+    "clockRatio" : 1.5,
+    "fallbackTransitionMs" : 35.414,
+    "fp32RestorationMs" : 41.886,
+    "predictionIntegrityOk" : true,
+    "auditChainValid" : true
+  }, {
+    "phase" : "AFTER",
+    "repetition" : 2,
+    "durationMs" : 3148,
+    "totalRequests" : 630,
+    "successfulRequests" : 630,
+    "failedRequests" : 0,
+    "interruptedRequests" : 0,
+    "validPredictions" : 630,
+    "throughputRps" : 200.13,
+    "avgLatencyMs" : 3.071,
+    "p50LatencyMs" : 1.289,
+    "p95LatencyMs" : 9.654,
+    "p99LatencyMs" : 15.214,
+    "maxLatencyMs" : 21.609,
+    "swapsExecuted" : 4,
+    "avgModelLoadMs" : 60.207,
+    "avgSwapDurationMs" : 33.215,
+    "maxSwapDurationMs" : 42.389,
+    "inferenceDowntimeMs" : 0.0,
+    "memoryBeforeMb" : 466.0,
+    "memoryDuringMb" : 475.5,
+    "memoryAfterMb" : 457.1,
+    "peakRamMb" : 485.64,
+    "memoryOverheadMb" : 19.64,
+    "avgCpuUtilPct" : 28.41,
+    "avgCpuTempC" : null,
+    "avgPageFaultRatePerSec" : 88384.66,
+    "avgGateEvalMs" : 1.006,
+    "avgPredictiveAdmissionMs" : 0.058,
+    "avgGovernanceOverheadMs" : 67.303,
+    "avgAuditOverheadMs" : 17.926,
+    "avgRetirementDurationMs" : 0.009,
+    "effectiveWatchdogDeadlineMs" : 3333,
+    "clockRatio" : 1.5,
+    "fallbackTransitionMs" : 50.133,
+    "fp32RestorationMs" : 27.163,
+    "predictionIntegrityOk" : true,
+    "auditChainValid" : true
+  }, {
+    "phase" : "AFTER",
+    "repetition" : 3,
+    "durationMs" : 3141,
+    "totalRequests" : 691,
+    "successfulRequests" : 691,
+    "failedRequests" : 0,
+    "interruptedRequests" : 0,
+    "validPredictions" : 691,
+    "throughputRps" : 219.99,
+    "avgLatencyMs" : 2.649,
+    "p50LatencyMs" : 1.268,
+    "p95LatencyMs" : 7.757,
+    "p99LatencyMs" : 14.1,
+    "maxLatencyMs" : 33.178,
+    "swapsExecuted" : 4,
+    "avgModelLoadMs" : 58.279,
+    "avgSwapDurationMs" : 26.513,
+    "maxSwapDurationMs" : 29.065,
+    "inferenceDowntimeMs" : 0.0,
+    "memoryBeforeMb" : 457.1,
+    "memoryDuringMb" : 499.75,
+    "memoryAfterMb" : 505.28,
+    "peakRamMb" : 505.28,
+    "memoryOverheadMb" : 48.18,
+    "avgCpuUtilPct" : 32.22,
+    "avgCpuTempC" : null,
+    "avgPageFaultRatePerSec" : 64783.03,
+    "avgGateEvalMs" : 1.016,
+    "avgPredictiveAdmissionMs" : 0.064,
+    "avgGovernanceOverheadMs" : 64.346,
+    "avgAuditOverheadMs" : 18.781,
+    "avgRetirementDurationMs" : 0.008,
+    "effectiveWatchdogDeadlineMs" : 3333,
+    "clockRatio" : 1.5,
+    "fallbackTransitionMs" : 39.495,
+    "fp32RestorationMs" : 21.865,
+    "predictionIntegrityOk" : true,
+    "auditChainValid" : true
+  } ],
+  "beforeSummary" : {
+    "avgLatencyMs" : {
+      "mean" : 3.103,
+      "stdDev" : 0.204,
+      "min" : 2.871,
+      "max" : 3.254
+    },
+    "p50LatencyMs" : {
+      "mean" : 1.283,
+      "stdDev" : 0.076,
+      "min" : 1.195,
+      "max" : 1.329
+    },
+    "p95LatencyMs" : {
+      "mean" : 9.046,
+      "stdDev" : 1.069,
+      "min" : 7.888,
+      "max" : 9.996
+    },
+    "p99LatencyMs" : {
+      "mean" : 28.523,
+      "stdDev" : 1.19,
+      "min" : 27.149,
+      "max" : 29.236
+    },
+    "maxLatencyMs" : {
+      "mean" : 35.876,
+      "stdDev" : 4.852,
+      "min" : 31.921,
+      "max" : 41.29
+    },
+    "avgSwapDurationMs" : {
+      "mean" : 35.735,
+      "stdDev" : 5.483,
+      "min" : 30.446,
+      "max" : 41.393
+    },
+    "peakRamMb" : {
+      "mean" : 489.117,
+      "stdDev" : 114.941,
+      "min" : 421.43,
+      "max" : 621.83
+    },
+    "memoryOverheadMb" : {
+      "mean" : 4.847,
+      "stdDev" : 4.428,
+      "min" : 0.0,
+      "max" : 8.68
+    },
+    "memoryBeforeMb" : {
+      "mean" : 484.27,
+      "stdDev" : 119.162,
+      "min" : 412.75,
+      "max" : 621.83
+    },
+    "memoryDuringMb" : {
+      "mean" : 433.76,
+      "stdDev" : 26.466,
+      "min" : 417.52,
+      "max" : 464.3
+    },
+    "memoryAfterMb" : {
+      "mean" : 418.357,
+      "stdDev" : 5.671,
+      "min" : 412.75,
+      "max" : 424.09
+    },
+    "avgCpuUtilPct" : {
+      "mean" : 30.857,
+      "stdDev" : 0.337,
+      "min" : 30.47,
+      "max" : 31.09
+    },
+    "avgPageFaultRatePerSec" : {
+      "mean" : 59859.93,
+      "stdDev" : 16239.512,
+      "min" : 44368.95,
+      "max" : 76756.59
+    },
+    "throughputRps" : {
+      "mean" : 217.567,
+      "stdDev" : 1.939,
+      "min" : 215.89,
+      "max" : 219.69
+    },
+    "failedRequests" : {
+      "mean" : 7.333,
+      "stdDev" : 0.577,
+      "min" : 7.0,
+      "max" : 8.0
+    },
+    "inferenceDowntimeMs" : {
+      "mean" : 129.209,
+      "stdDev" : 15.04,
+      "min" : 119.569,
+      "max" : 146.539
+    },
+    "avgModelLoadMs" : {
+      "mean" : 26.476,
+      "stdDev" : 3.466,
+      "min" : 24.437,
+      "max" : 30.478
+    }
+  },
+  "afterSummary" : {
+    "avgLatencyMs" : {
+      "mean" : 2.889,
+      "stdDev" : 0.217,
+      "min" : 2.649,
+      "max" : 3.071
+    },
+    "p50LatencyMs" : {
+      "mean" : 1.287,
+      "stdDev" : 0.019,
+      "min" : 1.268,
+      "max" : 1.305
+    },
+    "p95LatencyMs" : {
+      "mean" : 8.891,
+      "stdDev" : 1.001,
+      "min" : 7.757,
+      "max" : 9.654
+    },
+    "p99LatencyMs" : {
+      "mean" : 14.764,
+      "stdDev" : 0.587,
+      "min" : 14.1,
+      "max" : 15.214
+    },
+    "maxLatencyMs" : {
+      "mean" : 42.698,
+      "stdDev" : 27.132,
+      "min" : 21.609,
+      "max" : 73.307
+    },
+    "avgSwapDurationMs" : {
+      "mean" : 28.908,
+      "stdDev" : 3.738,
+      "min" : 26.513,
+      "max" : 33.215
+    },
+    "peakRamMb" : {
+      "mean" : 482.233,
+      "stdDev" : 24.925,
+      "min" : 455.78,
+      "max" : 505.28
+    },
+    "memoryOverheadMb" : {
+      "mean" : 33.17,
+      "stdDev" : 14.327,
+      "min" : 19.64,
+      "max" : 48.18
+    },
+    "memoryBeforeMb" : {
+      "mean" : 449.063,
+      "stdDev" : 22.081,
+      "min" : 424.09,
+      "max" : 466.0
+    },
+    "memoryDuringMb" : {
+      "mean" : 470.163,
+      "stdDev" : 32.584,
+      "min" : 435.24,
+      "max" : 499.75
+    },
+    "memoryAfterMb" : {
+      "mean" : 472.72,
+      "stdDev" : 28.206,
+      "min" : 455.78,
+      "max" : 505.28
+    },
+    "avgCpuUtilPct" : {
+      "mean" : 30.4,
+      "stdDev" : 1.911,
+      "min" : 28.41,
+      "max" : 32.22
+    },
+    "avgPageFaultRatePerSec" : {
+      "mean" : 69917.063,
+      "stdDev" : 16510.517,
+      "min" : 56583.5,
+      "max" : 88384.66
+    },
+    "throughputRps" : {
+      "mean" : 210.25,
+      "stdDev" : 9.935,
+      "min" : 200.13,
+      "max" : 219.99
+    },
+    "failedRequests" : {
+      "mean" : 0.0,
+      "stdDev" : 0.0,
+      "min" : 0.0,
+      "max" : 0.0
+    },
+    "inferenceDowntimeMs" : {
+      "mean" : 0.0,
+      "stdDev" : 0.0,
+      "min" : 0.0,
+      "max" : 0.0
+    },
+    "avgModelLoadMs" : {
+      "mean" : 58.905,
+      "stdDev" : 1.128,
+      "min" : 58.228,
+      "max" : 60.207
+    }
+  },
+  "comparisonTable" : [ {
+    "metricKey" : "avgLatencyMs",
+    "metricName" : "Average inference latency",
+    "unit" : "ms",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 3.103,
+    "beforeStdDev" : 0.204,
+    "afterMean" : 2.889,
+    "afterStdDev" : 0.217,
+    "improvementPct" : 6.9,
+    "improvementText" : "+6.9% better",
+    "available" : true
+  }, {
+    "metricKey" : "p50LatencyMs",
+    "metricName" : "P50 latency",
+    "unit" : "ms",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 1.283,
+    "beforeStdDev" : 0.076,
+    "afterMean" : 1.287,
+    "afterStdDev" : 0.019,
+    "improvementPct" : -0.31,
+    "improvementText" : "-0.3% (higher overhead)",
+    "available" : true
+  }, {
+    "metricKey" : "p95LatencyMs",
+    "metricName" : "P95 latency",
+    "unit" : "ms",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 9.046,
+    "beforeStdDev" : 1.069,
+    "afterMean" : 8.891,
+    "afterStdDev" : 1.001,
+    "improvementPct" : 1.71,
+    "improvementText" : "+1.7% better",
+    "available" : true
+  }, {
+    "metricKey" : "p99LatencyMs",
+    "metricName" : "P99 latency",
+    "unit" : "ms",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 28.523,
+    "beforeStdDev" : 1.19,
+    "afterMean" : 14.764,
+    "afterStdDev" : 0.587,
+    "improvementPct" : 48.24,
+    "improvementText" : "+48.2% better",
+    "available" : true
+  }, {
+    "metricKey" : "maxLatencyMs",
+    "metricName" : "Max latency",
+    "unit" : "ms",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 35.876,
+    "beforeStdDev" : 4.852,
+    "afterMean" : 42.698,
+    "afterStdDev" : 27.132,
+    "improvementPct" : -19.02,
+    "improvementText" : "-19.0% (higher overhead)",
+    "available" : true
+  }, {
+    "metricKey" : "avgSwapDurationMs",
+    "metricName" : "Model swap duration",
+    "unit" : "ms",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 35.735,
+    "beforeStdDev" : 5.483,
+    "afterMean" : 28.908,
+    "afterStdDev" : 3.738,
+    "improvementPct" : 19.1,
+    "improvementText" : "+19.1% better",
+    "available" : true
+  }, {
+    "metricKey" : "peakRamMb",
+    "metricName" : "Peak RAM usage",
+    "unit" : "MB",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 489.117,
+    "beforeStdDev" : 114.941,
+    "afterMean" : 482.233,
+    "afterStdDev" : 24.925,
+    "improvementPct" : 1.41,
+    "improvementText" : "+1.4% better",
+    "available" : true
+  }, {
+    "metricKey" : "memoryOverheadMb",
+    "metricName" : "Memory overhead",
+    "unit" : "MB",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 4.847,
+    "beforeStdDev" : 4.428,
+    "afterMean" : 33.17,
+    "afterStdDev" : 14.327,
+    "improvementPct" : -584.34,
+    "improvementText" : "-584.3% (higher overhead)",
+    "available" : true
+  }, {
+    "metricKey" : "avgCpuUtilPct",
+    "metricName" : "CPU utilization",
+    "unit" : "%",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 30.857,
+    "beforeStdDev" : 0.337,
+    "afterMean" : 30.4,
+    "afterStdDev" : 1.911,
+    "improvementPct" : 1.48,
+    "improvementText" : "+1.5% better",
+    "available" : true
+  }, {
+    "metricKey" : "avgCpuTempC",
+    "metricName" : "CPU temperature",
+    "unit" : "°C",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : null,
+    "beforeStdDev" : null,
+    "afterMean" : null,
+    "afterStdDev" : null,
+    "improvementPct" : null,
+    "improvementText" : "Unavailable (sensor offline)",
+    "available" : false
+  }, {
+    "metricKey" : "avgPageFaultRatePerSec",
+    "metricName" : "Page-fault rate",
+    "unit" : "/s",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 59859.93,
+    "beforeStdDev" : 16239.512,
+    "afterMean" : 69917.063,
+    "afterStdDev" : 16510.517,
+    "improvementPct" : -16.8,
+    "improvementText" : "-16.8% (higher overhead)",
+    "available" : true
+  }, {
+    "metricKey" : "throughputRps",
+    "metricName" : "Throughput",
+    "unit" : "req/s",
+    "direction" : "HIGHER_BETTER",
+    "beforeMean" : 217.567,
+    "beforeStdDev" : 1.939,
+    "afterMean" : 210.25,
+    "afterStdDev" : 9.935,
+    "improvementPct" : -3.36,
+    "improvementText" : "-3.4% (lower)",
+    "available" : true
+  }, {
+    "metricKey" : "failedRequests",
+    "metricName" : "Failed requests",
+    "unit" : "count",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 7.333,
+    "beforeStdDev" : 0.577,
+    "afterMean" : 0.0,
+    "afterStdDev" : 0.0,
+    "improvementPct" : 100.0,
+    "improvementText" : "+100.0% better",
+    "available" : true
+  }, {
+    "metricKey" : "inferenceDowntimeMs",
+    "metricName" : "Inference downtime",
+    "unit" : "ms",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 129.209,
+    "beforeStdDev" : 15.04,
+    "afterMean" : 0.0,
+    "afterStdDev" : 0.0,
+    "improvementPct" : 100.0,
+    "improvementText" : "+100.0% better",
+    "available" : true
+  }, {
+    "metricKey" : "avgModelLoadMs",
+    "metricName" : "Model loading time",
+    "unit" : "ms",
+    "direction" : "LOWER_BETTER",
+    "beforeMean" : 26.476,
+    "beforeStdDev" : 3.466,
+    "afterMean" : 58.905,
+    "afterStdDev" : 1.128,
+    "improvementPct" : -122.48,
+    "improvementText" : "-122.5% (higher overhead)",
+    "available" : true
+  } ],
+  "zdtOverheadBreakdown" : {
+    "metrics" : {
+      "avgGateEvalMs" : {
+        "mean" : 1.025,
+        "stdDev" : 0.025,
+        "min" : 1.006,
+        "max" : 1.054
+      },
+      "avgPredictiveAdmissionMs" : {
+        "mean" : 0.057,
+        "stdDev" : 0.008,
+        "min" : 0.048,
+        "max" : 0.064
+      },
+      "avgGovernanceOverheadMs" : {
+        "mean" : 68.711,
+        "stdDev" : 5.214,
+        "min" : 64.346,
+        "max" : 74.485
+      },
+      "avgAuditOverheadMs" : {
+        "mean" : 26.036,
+        "stdDev" : 13.313,
+        "min" : 17.926,
+        "max" : 41.401
+      },
+      "avgRetirementDurationMs" : {
+        "mean" : 3.577,
+        "stdDev" : 6.181,
+        "min" : 0.008,
+        "max" : 10.715
+      },
+      "effectiveWatchdogDeadlineMs" : {
+        "mean" : 3333.0,
+        "stdDev" : 0.0,
+        "min" : 3333.0,
+        "max" : 3333.0
+      },
+      "clockRatio" : {
+        "mean" : 1.5,
+        "stdDev" : 0.0,
+        "min" : 1.5,
+        "max" : 1.5
+      },
+      "fallbackTransitionMs" : {
+        "mean" : 41.681,
+        "stdDev" : 7.599,
+        "min" : 35.414,
+        "max" : 50.133
+      },
+      "fp32RestorationMs" : {
+        "mean" : 30.305,
+        "stdDev" : 10.374,
+        "min" : 21.865,
+        "max" : 41.886
+      }
+    },
+    "allAuditChainsValid" : true,
+    "allPredictionsValid" : true
+  },
+  "notes" : [ "Both phases execute identical Liquidity Gap Detector [1, 15, 10] sequences across liquidity-tcn, liquidity-rnn, liquidity-lstm, and liquidity-hybrid ONNX models.", "Phase 1 uses an isolated stop-the-world ReadWriteLock engine (ConventionalHotSwapEngine) with synchronous OrtSession close/load and client SLA timeout.", "Phase 2 executes through the production ZDT-HS pipeline (GovernanceService, AssessmentService/Engine, Three-Gate check, NaiveVersionManager atomic pointer switch, InferenceService lease pinning, cooperative retirement, adaptive watchdog, and SHA-256 AuditWriter).", "LibreHardwareMonitor thermal provider was offline on this host during the benchmark; CPU temperature is honestly reported as Unavailable rather than simulated." ]
+}
